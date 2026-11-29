@@ -241,6 +241,45 @@ async function main() {
     await mobile.page.close();
     console.log('ok - registro móvil sin cambios');
 
+    const compact = await pageFor(browser, 504, 708);
+    await compact.page.locator('#add').click();
+    await compact.page.locator('#quickEntry').fill('Clic desplazado ficticio 8100');
+    assert.equal(await compact.page.locator('#modal .quick-details').getAttribute('open'), null);
+    const compactBefore = (await records(compact.page)).length;
+    const compactButton = compact.page.locator('#modal .quick-save');
+    const compactBox = await compactButton.boundingBox();
+    assert.ok(compactBox, 'el botón de guardado debe estar visible');
+    await compactButton.evaluate(button => {
+      const options = { bubbles: true, pointerId: 91, button: 0, clientX: 220, clientY: 640 };
+      button.dispatchEvent(new PointerEvent('pointerdown', options));
+      button.style.transform = 'translateY(-2px)';
+      button.dispatchEvent(new PointerEvent('pointerup', options));
+      // El navegador observado cancela el click sintetizado cuando el panel se reposiciona.
+    });
+    await compact.page.waitForFunction(({ key, count }) =>
+      JSON.parse(localStorage.getItem(key)).transactions.length === count + 1,
+    { key, count: compactBefore }, { timeout: 3000 });
+    assert.equal((await records(compact.page)).filter(t => t.title === 'Clic desplazado ficticio').length, 1,
+      'el guardado debe completar aunque el panel se desplace durante la pulsación');
+    const beforeDrag = (await records(compact.page)).length;
+    await compact.page.locator('#add').click();
+    await compact.page.locator('#quickEntry').fill('Arrastre cancelado ficticio 8200');
+    const dragButton = compact.page.locator('#modal .quick-save');
+    const dragBox = await dragButton.boundingBox();
+    assert.ok(dragBox, 'el botón debe permanecer disponible después de guardar');
+    await dragButton.evaluate(button => {
+      button.dispatchEvent(new PointerEvent('pointerdown',
+        { bubbles: true, pointerId: 92, button: 0, clientX: 220, clientY: 640 }));
+      button.dispatchEvent(new PointerEvent('pointerup',
+        { bubbles: true, pointerId: 92, button: 0, clientX: 255, clientY: 640 }));
+    });
+    await compact.page.waitForTimeout(200);
+    assert.equal((await records(compact.page)).length, beforeDrag,
+      'un arrastre no debe guardar accidentalmente');
+    assert.deepEqual(compact.errors, []);
+    await compact.page.close();
+    console.log('ok - clic compacto tolera desplazamiento y cancela arrastres');
+
     const responsive = await pageFor(browser, 1280);
     const original = await records(responsive.page);
     await responsive.page.setViewportSize({ width: 768, height: 900 });
