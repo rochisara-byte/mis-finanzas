@@ -15,6 +15,7 @@ const assets = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
 ];
+const textAssets = new Set(assets.filter(asset => !asset.endsWith('.png')));
 const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
 function git(...args) {
@@ -33,7 +34,10 @@ function shellDigest(readAsset) {
   for (const asset of assets) {
     hash.update(asset);
     hash.update('\0');
-    hash.update(readAsset(asset));
+    const content = readAsset(asset);
+    hash.update(textAssets.has(asset)
+      ? Buffer.from(content.toString('utf8').replace(/\r\n/g, '\n'))
+      : content);
     hash.update('\0');
   }
   return hash.digest('hex');
@@ -68,8 +72,18 @@ if (worker === committed) {
     previousSource = git('show', `${previousRef}:sw.js`);
   }
 }
-requireNewVersion(current, metadata(previousSource,
-  asset => execFileSync('git', ['show', `${previousRef}:${asset}`], { cwd: root })));
+const previous = metadata(previousSource);
+previous.digest = shellDigest(
+  asset => execFileSync('git', ['show', `${previousRef}:${asset}`], { cwd: root }));
+requireNewVersion(current, previous);
+
+const crlfDigest = shellDigest(asset => {
+  const content = fs.readFileSync(path.join(root, asset));
+  return textAssets.has(asset)
+    ? Buffer.from(content.toString('utf8').replace(/\r?\n/g, '\r\n'))
+    : content;
+});
+assert.equal(crlfDigest, actual, 'La huella debe ser idéntica con finales LF o CRLF');
 
 assert.throws(() => requireNewVersion(
   { version: current.version, digest: '0'.repeat(64) }, current), /incrementa CACHE_VERSION/);
