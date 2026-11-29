@@ -155,12 +155,27 @@ async function main() {
     assert.equal(await page.locator('#quickEntry').inputValue(), 'Borrador ficticio 12.000');
     const before = (await records(page)).length;
     await page.locator('#quickEntry').fill('Compra ficticia 12000');
-    await page.locator('#modal .quick-save').evaluate(button => { button.click(); button.click(); });
+    assert.equal(await page.locator('#modal .quick-details').getAttribute('open'), null);
+    assert.equal(await page.locator('#modal #form').getAttribute('novalidate'), '');
+    assert.equal(await page.locator('#modal .quick-save').getAttribute('type'), 'submit');
+    await page.locator('#modal .quick-save').click();
     await page.waitForFunction(({ key, count }) => JSON.parse(localStorage.getItem(key)).transactions.length === count + 1,
       { key, count: before });
     const added = (await records(page)).filter(item => item.title === 'Compra ficticia');
-    assert.equal(added.length, 1, 'el doble clic no debe crear duplicados');
+    assert.equal(added.length, 1, 'el envío nativo debe guardar una sola vez');
     assert.equal(added[0].amount, 12000);
+    assert.equal(await page.locator('#movementSaveToast').textContent(), 'Movimiento guardado.');
+    assert.equal(await page.locator('#movementSaveToast').isVisible(), true);
+    const beforeDoubleSubmit = (await records(page)).length;
+    await page.locator('#quickEntry').fill('Doble envío ficticio 12500');
+    await page.locator('#modal .quick-save').evaluate(button => {
+      button.form.requestSubmit(button);
+      button.form.requestSubmit(button);
+    });
+    await page.waitForFunction(({ key, count }) => JSON.parse(localStorage.getItem(key)).transactions.length === count + 1,
+      { key, count: beforeDoubleSubmit });
+    assert.equal((await records(page)).filter(item => item.title === 'Doble envío ficticio').length, 1,
+      'dos envíos inmediatos no deben crear duplicados');
     assert.equal(await page.locator('#desktopNav [data-page="Análisis"]').getAttribute('class').then(s => s.includes('active')), true);
     assert.equal(await page.locator('#modal[data-inline-quick=true] #form').count(), 1);
     await page.locator('#modal [name="type"]').selectOption('income');
