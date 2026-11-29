@@ -163,10 +163,13 @@ async function main() {
     }
     await page.locator('#add').click();
     await page.locator('#quickEntry').fill('Compra ficticia sin conexión 1700');
+    assert.equal(await page.locator('#modal .quick-details').getAttribute('open'), null);
+    assert.equal(await page.locator('#modal .quick-save').getAttribute('type'), 'submit');
     await page.locator('#modal .quick-save').click();
     await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions.length === 1, key);
     const saved = await stored(page);
     assert.equal(saved.transactions[0].amount, 1700);
+    assert.equal(await page.locator('#movementSaveToast').textContent(), 'Movimiento guardado.');
     await page.close();
     page = await context.newPage();
     const reopened = await page.goto(address);
