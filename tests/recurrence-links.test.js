@@ -19,7 +19,7 @@ function fixture(day) {
     lists: [{ id: 'home', name: 'Home fictitious' }], categories: ['Food'],
     transactions: [{ id: 'market', type: 'expense', title: 'Market', amount: 400000, category: 'Food',
       date: day, account: 'cash', toAccount: '', list: 'home', status: 'pending', repeat: 'monthly',
-      recurrenceAmount: 400000, recurrenceRootId: 'market', notes: '', linkKind: '', linkId: '',
+      recurrenceAmount: 400000, recurrenceRootId: 'market', recurrenceLinkable: true, notes: '', linkKind: '', linkId: '',
       attachment: '', star: false, created: '2026-11-30T12:00:00Z' }],
     budgets: [], goals: [], debts: [], settings: {} };
 }
@@ -34,11 +34,11 @@ function serverForTest() {
   });
 }
 
-async function openPage(browser, address, width) {
+async function openPage(browser, address, width, buildFixture = fixture) {
   const day = new Date().toLocaleDateString('en-CA');
   const page = await browser.newPage({ viewport: { width, height: width < 600 ? 844 : 900 }, serviceWorkers: 'block' });
   await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
-    { key, data: fixture(day) });
+    { key, data: buildFixture(day) });
   await page.route('https://accounts.google.com/**', route => route.abort());
   await page.goto(address);
   return page;
@@ -108,6 +108,7 @@ async function runFull(browser, address) {
     const next = db.transactions.find(t => t.recurrenceParentId === 'market');
     assert.equal(closed.settledByLinks, true);
     assert.equal(next.amount, 400000);
+    assert.equal(next.recurrenceLinkable, true);
     assert.equal(db.transactions.filter(t => t.recurrenceParentId === 'market').length, 1);
     assert.equal(await page.evaluate(() => total()), 650000);
 
@@ -144,12 +145,86 @@ async function runDesktop(browser, address) {
   } finally { await page.close(); }
 }
 
+async function runOptIn(browser, address) {
+  const withFixedRecurrence = day => {
+    const data = fixture(day);
+    data.transactions.push({ ...data.transactions[0], id: 'rent', title: 'Fixed rent', amount: 500000,
+      recurrenceAmount: 500000, recurrenceRootId: 'rent', recurrenceLinkable: undefined });
+    return data;
+  };
+  const page = await openPage(browser, address, 390, withFixedRecurrence);
+  const stored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  try {
+    await page.evaluate(() => transactionForm());
+    let form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:market"]').count(), 1);
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:rent"]').count(), 0);
+
+    await form.locator('#quickEntry').fill('Invalid fixed link 10000');
+    await form.locator('[name="linkTarget"]').evaluate(select => {
+      select.add(new Option('Fixed rent', 'recurrence:rent'));
+      select.value = 'recurrence:rent';
+    });
+    await form.locator('.quick-save').click();
+    assert.match(await form.locator('#saveNotice').textContent(), /habilitada para varios movimientos/);
+    assert.equal((await stored()).transactions.length, 2);
+
+    await page.evaluate(() => close());
+    await page.evaluate(() => transactionForm('rent'));
+    form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    const toggle = form.locator('[name="recurrenceLinkable"]');
+    assert.equal(await toggle.isChecked(), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await toggle.check();
+    await form.locator('.quick-save').click();
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions.find(t => t.id === 'rent').recurrenceLinkable === true, key);
+
+    await page.evaluate(() => transactionForm());
+    form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:rent"]').count(), 1);
+    await form.locator('#quickEntry').fill('Partial rent 100000');
+    await form.locator('[name="linkTarget"]').selectOption('recurrence:rent');
+    await form.locator('.quick-save').click();
+    const linkedId = await page.waitForFunction(key => {
+      const linked = JSON.parse(localStorage.getItem(key)).transactions.find(t => t.linkId === 'rent');
+      return linked?.id || false;
+    }, key).then(handle => handle.jsonValue());
+
+    await page.evaluate(() => transactionForm('rent'));
+    form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    await form.locator('[name="recurrenceLinkable"]').uncheck();
+    await form.locator('.quick-save').click();
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions.find(t => t.id === 'rent').recurrenceLinkable === false, key);
+
+    await page.evaluate(() => transactionForm());
+    form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:rent"]').count(), 0);
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:market"]').count(), 1);
+
+    await page.evaluate(() => close());
+    await page.evaluate(id => transactionForm(id), linkedId);
+    form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    assert.equal(await form.locator('[name="linkTarget"]').inputValue(), 'recurrence:rent');
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:rent"]').count(), 1);
+    await form.locator('.quick-save').click();
+    await page.waitForFunction(({ key, id }) => JSON.parse(localStorage.getItem(key)).transactions
+      .some(t => t.id === id && t.linkKind === 'recurrence' && t.linkId === 'rent'), { key, id: linkedId });
+    console.log('ok - opt-in de recurrencias relacionables y validación defensiva');
+  } finally { await page.close(); }
+}
+
 (async () => {
   const server = serverForTest();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({ headless: true,
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox'] });
-  try { await runFull(browser, address); await runDesktop(browser, address); }
+  try { await runFull(browser, address); await runDesktop(browser, address); await runOptIn(browser, address); }
   finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

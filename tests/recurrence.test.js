@@ -92,6 +92,7 @@ globalThis.__finanzasTest = {
   habitualAmount,
   prepareRecurrenceSave,
   setHabitualAmount,
+  setRecurrenceLinkable,
   createNextOccurrence,
   recurrenceApplied,
   recurrenceRemaining,
@@ -422,7 +423,7 @@ test('overruns never produce a negative outstanding recurrence', () => {
 });
 
 test('closing a recurrence with linked expenses does not charge the target again', () => {
-  const target = tx({ id: 'market', title: 'Market', amount: 400, recurrenceAmount: 400 });
+  const target = tx({ id: 'market', title: 'Market', amount: 400, recurrenceAmount: 400, recurrenceLinkable: true });
   const paid = tx({ id: 'paid', amount: 250, status: 'done', repeat: '', recurrenceAmount: undefined,
     linkKind: 'recurrence', linkId: 'market' });
   const app = runApp();
@@ -434,12 +435,28 @@ test('closing a recurrence with linked expenses does not charge the target again
   assert.strictEqual(closed.settledByLinks, true);
   assert.strictEqual(app.__finanzasTest.accountBalance('cash'), 750);
   assert.strictEqual(next.amount, 400);
+  assert.strictEqual(next.recurrenceLinkable, true);
   assert.strictEqual(next.settledByLinks, false);
   assert.strictEqual(app.__finanzasTest.db.transactions.length, 3);
   app.__finanzasTest.mark('market');
   assert.strictEqual(closed.status, 'pending');
   assert.strictEqual(closed.settledByLinks, undefined);
   assert.strictEqual(app.__finanzasTest.accountBalance('cash'), 750);
+});
+
+test('the multi-movement setting propagates through an existing recurrence series', () => {
+  const root = tx({ id: 'market', recurrenceLinkable: undefined });
+  const next = tx({ id: 'market-next', recurrenceParentId: 'market', recurrenceRootId: 'market', recurrenceLinkable: undefined });
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [root, next] }));
+  const savedRoot = app.__finanzasTest.db.transactions.find(t => t.id === 'market');
+  const savedNext = app.__finanzasTest.db.transactions.find(t => t.id === 'market-next');
+  app.__finanzasTest.setRecurrenceLinkable(savedRoot, true);
+  assert.strictEqual(savedRoot.recurrenceLinkable, true);
+  assert.strictEqual(savedNext.recurrenceLinkable, true);
+  app.__finanzasTest.setRecurrenceLinkable(savedNext, false);
+  assert.strictEqual(savedRoot.recurrenceLinkable, false);
+  assert.strictEqual(savedNext.recurrenceLinkable, false);
 });
 
 test('deleted or reverted linked expenses are recalculated without migrating old records', () => {
