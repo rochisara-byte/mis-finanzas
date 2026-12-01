@@ -1,0 +1,155 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+const key = 'mis-finanzas-offline-v1';
+const root = path.resolve(__dirname, '..');
+const files = new Map([
+  ['', ['index.html', 'text/html; charset=utf-8']],
+  ['index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['calendar-sync.js', ['calendar-sync.js', 'text/javascript; charset=utf-8']],
+  ['calendar-ui.js', ['calendar-ui.js', 'text/javascript; charset=utf-8']],
+]);
+
+function fixture(day) {
+  return { version: 1, device: 'recurrence-links-fictitious', revision: 0, updatedAt: '2026-11-30T12:00:00Z',
+    accounts: [{ id: 'cash', name: 'Cash fictitious', type: 'cash', opening: 1000000 }],
+    lists: [{ id: 'home', name: 'Home fictitious' }], categories: ['Food'],
+    transactions: [{ id: 'market', type: 'expense', title: 'Market', amount: 400000, category: 'Food',
+      date: day, account: 'cash', toAccount: '', list: 'home', status: 'pending', repeat: 'monthly',
+      recurrenceAmount: 400000, recurrenceRootId: 'market', notes: '', linkKind: '', linkId: '',
+      attachment: '', star: false, created: '2026-11-30T12:00:00Z' }],
+    budgets: [], goals: [], debts: [], settings: {} };
+}
+
+function serverForTest() {
+  return http.createServer((request, response) => {
+    const name = new URL(request.url, 'http://localhost').pathname.slice(1);
+    const entry = files.get(name);
+    if (!entry) { response.writeHead(404); response.end(); return; }
+    response.writeHead(200, { 'Content-Type': entry[1], 'Cache-Control': 'no-store' });
+    response.end(fs.readFileSync(path.join(root, entry[0])));
+  });
+}
+
+async function openPage(browser, address, width) {
+  const day = new Date().toLocaleDateString('en-CA');
+  const page = await browser.newPage({ viewport: { width, height: width < 600 ? 844 : 900 }, serviceWorkers: 'block' });
+  await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+    { key, data: fixture(day) });
+  await page.route('https://accounts.google.com/**', route => route.abort());
+  await page.goto(address);
+  return page;
+}
+
+async function chooseRecurrence(page, title, amount) {
+  await page.evaluate(() => transactionForm());
+  const form = page.locator('#modal #form');
+  await form.locator('#quickEntry').fill(`${title} ${amount}`);
+  await form.locator('.quick-details > summary').click();
+  await form.locator('[name="linkTarget"]').selectOption('recurrence:market');
+  await form.locator('.quick-save').click();
+}
+
+async function runFull(browser, address) {
+  const page = await openPage(browser, address, 390);
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  const stored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  try {
+    await page.evaluate(() => transactionForm());
+    let form = page.locator('#modal #form');
+    await form.locator('#quickEntry').fill('First market purchase 250000');
+    await form.locator('.quick-details > summary').click();
+    const option = form.locator('[name="linkTarget"] option[value="recurrence:market"]');
+    assert.equal(await option.count(), 1);
+    assert.match(await option.textContent(), /Recurrencia · Market/);
+    assert.match(await option.textContent(), /falta/);
+    await form.locator('[name="linkTarget"]').selectOption('recurrence:market');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await form.locator('.quick-save').click();
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions.length === 2, key);
+    let db = await stored();
+    const first = db.transactions.find(t => t.id !== 'market');
+    assert.equal(first.linkKind, 'recurrence');
+    assert.equal(first.linkId, 'market');
+    assert.equal(first.repeat, '');
+    assert.equal(db.transactions.find(t => t.id === 'market').status, 'pending');
+    assert.deepEqual(await page.evaluate(() => ({ total: total(), due: due(), projected: projected() })),
+      { total: 750000, due: 150000, projected: 600000 });
+    assert.match(await page.locator('.transaction[data-id="market"] .recurrence-progress').textContent(), /250.000.*150.000/);
+
+    await chooseRecurrence(page, 'Second market purchase', '100000');
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions.length === 3, key);
+    assert.deepEqual(await page.evaluate(() => ({ total: total(), due: due(), projected: projected() })),
+      { total: 650000, due: 50000, projected: 600000 });
+
+    await page.evaluate(() => transactionForm());
+    form = page.locator('#modal #form');
+    await form.locator('#quickEntry').fill('Invalid income 50000');
+    await form.locator('.quick-details > summary').click();
+    await form.locator('[name="type"]').selectOption('income');
+    await form.locator('[name="linkTarget"]').selectOption('recurrence:market');
+    await form.locator('.quick-save').click();
+    assert.match(await form.locator('#saveNotice').textContent(), /Solo los gastos/);
+    assert.equal((await stored()).transactions.length, 3);
+    await form.locator('[name="type"]').selectOption('expense');
+    await form.locator('[name="repeat"]').selectOption('weekly');
+    await form.locator('.quick-save').click();
+    assert.match(await form.locator('#saveNotice').textContent(), /no puede crear otra recurrencia/);
+    assert.equal((await stored()).transactions.length, 3);
+    await page.evaluate(() => close());
+
+    await page.evaluate(() => mark('market'));
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions.find(t => t.id === 'market').status === 'done', key);
+    db = await stored();
+    const closed = db.transactions.find(t => t.id === 'market');
+    const next = db.transactions.find(t => t.recurrenceParentId === 'market');
+    assert.equal(closed.settledByLinks, true);
+    assert.equal(next.amount, 400000);
+    assert.equal(db.transactions.filter(t => t.recurrenceParentId === 'market').length, 1);
+    assert.equal(await page.evaluate(() => total()), 650000);
+
+    await page.evaluate(() => transactionForm());
+    form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:market"]').count(), 0);
+    assert.equal(await form.locator(`[name="linkTarget"] option[value="recurrence:${next.id}"]`).count(), 1);
+    await page.evaluate(id => transactionForm(id), first.id);
+    form = page.locator('#modal #form');
+    await form.locator('.quick-details > summary').click();
+    assert.equal(await form.locator('[name="linkTarget"]').inputValue(), 'recurrence:market');
+    assert.match(await form.locator('[name="linkTarget"] option:checked').textContent(), /cerrada/);
+
+    await page.evaluate(() => close());
+    await page.evaluate(() => mark('market'));
+    db = await stored();
+    assert.equal(db.transactions.find(t => t.id === 'market').status, 'pending');
+    assert.equal(db.transactions.find(t => t.id === 'market').settledByLinks, undefined);
+    assert.equal(db.transactions.filter(t => t.recurrenceParentId === 'market').length, 1);
+    assert.deepEqual(errors, []);
+    console.log('ok - vínculos parciales, cierre y validaciones a 390px');
+  } finally { await page.close(); }
+}
+
+async function runDesktop(browser, address) {
+  const page = await openPage(browser, address, 1280);
+  try {
+    const form = page.locator('#modal[data-inline-quick="true"] #form');
+    await form.locator('.quick-details > summary').click();
+    assert.equal(await form.locator('[name="linkTarget"] option[value="recurrence:market"]').count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    console.log('ok - Relacionar con recurrencia a 1280px');
+  } finally { await page.close(); }
+}
+
+(async () => {
+  const server = serverForTest();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch({ headless: true,
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox'] });
+  try { await runFull(browser, address); await runDesktop(browser, address); }
+  finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

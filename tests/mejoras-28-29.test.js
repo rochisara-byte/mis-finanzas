@@ -5,20 +5,21 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const key = 'mis-finanzas-offline-v1';
 const url = process.env.APP_URL || 'http://127.0.0.1:8766/';
-const day = new Date().toLocaleDateString('en-CA');
+const testNow = '2026-11-15T17:00:00.000Z';
+const day = '2026-11-15';
 const captureDir = process.env.CAPTURE_DIR;
 const fixture = {
-  version: 1, device: 'ficticio', revision: 0, updatedAt: new Date().toISOString(),
+  version: 1, device: 'ficticio', revision: 0, updatedAt: testNow,
   accounts: [{ id: 'cash', name: 'Caja ficticia', type: 'cash', opening: 1000 }],
   lists: [{ id: 'home', name: 'Hogar ficticio' }], categories: ['Servicios', 'Otros'],
   budgets: [], goals: [], debts: [], settings: {},
   transactions: [
     { id: 'r1', type: 'expense', title: 'Servicio ficticio', amount: 80, recurrenceAmount: 100,
       category: 'Servicios', date: day, account: 'cash', list: 'home', status: 'pending', repeat: 'monthly',
-      created: new Date().toISOString() },
+      created: testNow },
     { id: 'past', type: 'income', title: 'Ingreso ficticio', amount: 200, category: 'Otros',
-      date: day, account: 'cash', status: 'done', repeat: '', completedAt: new Date().toISOString(),
-      created: new Date().toISOString() },
+      date: day, account: 'cash', status: 'done', repeat: '', completedAt: testNow,
+      created: testNow },
   ],
 };
 
@@ -28,6 +29,7 @@ async function run(width) {
     args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
+    await page.clock.install({ time: new Date(testNow) });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('https://accounts.google.com/**', route => route.abort());
