@@ -93,6 +93,12 @@ globalThis.__finanzasTest = {
   prepareRecurrenceSave,
   setHabitualAmount,
   createNextOccurrence,
+  recurrenceApplied,
+  recurrenceRemaining,
+  recurrenceProjectedRemaining,
+  pendingExpenseAmount,
+  expenseForecastAmount,
+  linkedTransactions,
   groupTransactions,
   setAgendaPeriod(value) { agendaPeriod = value; },
   setHistoryMode(value) { historyMode = value; },
@@ -369,6 +375,88 @@ test('an exceptional paid amount never becomes the next monthly habitual amount'
   app.__finanzasTest.mark('utility');
   assert.strictEqual(app.__finanzasTest.db.transactions.length, 2);
   assert.strictEqual(next.amount, 100);
+});
+
+test('linked realized expenses reduce only the outstanding recurrence projection', () => {
+  const target = tx({ id: 'market', title: 'Market', amount: 400, recurrenceAmount: 400 });
+  const first = tx({ id: 'market-first', title: 'First purchase', amount: 250, status: 'done', repeat: '',
+    recurrenceAmount: undefined, linkKind: 'recurrence', linkId: 'market' });
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [target, first] }));
+  app.__finanzasTest.setUntil('2026-01-31');
+  assert.strictEqual(app.__finanzasTest.recurrenceApplied(target), 250);
+  assert.strictEqual(app.__finanzasTest.recurrenceRemaining(target), 150);
+  assert.strictEqual(app.__finanzasTest.accountBalance('cash'), 750);
+  assert.strictEqual(app.__finanzasTest.total(), 1250);
+  assert.strictEqual(app.__finanzasTest.due(), 150);
+  assert.strictEqual(app.__finanzasTest.projected(), 1100);
+});
+
+test('pending linked expenses and the recurrence never count twice in projections', () => {
+  const target = tx({ id: 'market', title: 'Market', amount: 400, recurrenceAmount: 400 });
+  const paid = tx({ id: 'paid', amount: 250, status: 'done', repeat: '', recurrenceAmount: undefined,
+    linkKind: 'recurrence', linkId: 'market' });
+  const planned = tx({ id: 'planned', amount: 100, status: 'pending', repeat: '', recurrenceAmount: undefined,
+    linkKind: 'recurrence', linkId: 'market' });
+  const later = tx({ id: 'later', amount: 25, date: '2026-02-01', status: 'pending', repeat: '',
+    recurrenceAmount: undefined, linkKind: 'recurrence', linkId: 'market' });
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [target, paid, planned, later] }));
+  app.__finanzasTest.setUntil('2026-01-31');
+  assert.strictEqual(app.__finanzasTest.recurrenceProjectedRemaining(target, '2026-01-31'), 50);
+  assert.strictEqual(app.__finanzasTest.due(), 150);
+  assert.strictEqual(app.__finanzasTest.projected(), 1100);
+});
+
+test('overruns never produce a negative outstanding recurrence', () => {
+  const target = tx({ id: 'market', amount: 400, recurrenceAmount: 400 });
+  const paid = tx({ id: 'paid', amount: 450, status: 'done', repeat: '', recurrenceAmount: undefined,
+    linkKind: 'recurrence', linkId: 'market' });
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [target, paid] }));
+  app.__finanzasTest.setUntil('2026-01-31');
+  assert.strictEqual(app.__finanzasTest.recurrenceRemaining(target), 0);
+  assert.strictEqual(app.__finanzasTest.due(), 0);
+  assert.strictEqual(app.__finanzasTest.total(), 1050);
+  assert.strictEqual(app.__finanzasTest.projected(), 1050);
+});
+
+test('closing a recurrence with linked expenses does not charge the target again', () => {
+  const target = tx({ id: 'market', title: 'Market', amount: 400, recurrenceAmount: 400 });
+  const paid = tx({ id: 'paid', amount: 250, status: 'done', repeat: '', recurrenceAmount: undefined,
+    linkKind: 'recurrence', linkId: 'market' });
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [target, paid] }));
+  app.__finanzasTest.mark('market');
+  const closed = app.__finanzasTest.db.transactions.find(t => t.id === 'market');
+  const next = app.__finanzasTest.db.transactions.find(t => t.recurrenceParentId === 'market');
+  assert.strictEqual(closed.status, 'done');
+  assert.strictEqual(closed.settledByLinks, true);
+  assert.strictEqual(app.__finanzasTest.accountBalance('cash'), 750);
+  assert.strictEqual(next.amount, 400);
+  assert.strictEqual(next.settledByLinks, false);
+  assert.strictEqual(app.__finanzasTest.db.transactions.length, 3);
+  app.__finanzasTest.mark('market');
+  assert.strictEqual(closed.status, 'pending');
+  assert.strictEqual(closed.settledByLinks, undefined);
+  assert.strictEqual(app.__finanzasTest.accountBalance('cash'), 750);
+});
+
+test('deleted or reverted linked expenses are recalculated without migrating old records', () => {
+  const target = tx({ id: 'market', amount: 400, recurrenceAmount: 400 });
+  const paid = tx({ id: 'paid', amount: 250, status: 'done', repeat: '', recurrenceAmount: undefined,
+    linkKind: 'recurrence', linkId: 'market' });
+  const legacy = tx({ id: 'legacy', amount: 30, status: 'done', repeat: '', recurrenceAmount: undefined,
+    linkKind: '', linkId: '', settledByLinks: undefined });
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [target, paid, legacy] }));
+  assert.strictEqual(app.__finanzasTest.recurrenceRemaining(target), 150);
+  app.__finanzasTest.db.transactions.find(t => t.id === 'paid').status = 'pending';
+  assert.strictEqual(app.__finanzasTest.recurrenceApplied(target), 0);
+  assert.strictEqual(app.__finanzasTest.recurrenceRemaining(target), 400);
+  app.__finanzasTest.db.transactions.find(t => t.id === 'paid').deleted = true;
+  assert.strictEqual(app.__finanzasTest.linkedTransactions('recurrence', 'market').length, 0);
+  assert.strictEqual(app.__finanzasTest.accountBalance('cash'), 970);
 });
 
 test('custom recurrence and habitual change preserve individual future exceptions', () => {

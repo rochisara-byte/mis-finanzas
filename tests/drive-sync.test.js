@@ -452,8 +452,9 @@ async function main() {
     const baseMovement = data().transactions[0];
     const local = data({ revision: 4,
       accounts: [...data().accounts, { id: 'banco', name: 'Banco ficticio', type: 'bank', opening: 10 }],
-      transactions: [baseMovement,
+      transactions: [{ ...baseMovement, status: 'done', settledByLinks: true },
         { ...baseMovement, id: 'mov-2', recurrenceParentId: 'mov-1', recurrenceRootId: 'mov-1', generatedNextId: '', status: 'done' },
+        { ...baseMovement, id: 'compra-recurrente', linkKind: 'recurrence', linkId: 'mov-1', status: 'done', repeat: '' },
         { ...baseMovement, id: 'transferencia', type: 'transfer', toAccount: 'banco', amount: 12, status: 'done', repeat: '' },
         { ...baseMovement, id: 'aporte-meta', linkKind: 'goal', linkId: 'meta', status: 'done', repeat: '' },
         { ...baseMovement, id: 'abono-deuda', linkKind: 'debt', linkId: 'deuda', status: 'done', repeat: '' },
@@ -465,6 +466,8 @@ async function main() {
     const uploaded = JSON.parse(service.copies[0].body);
     assert.deepEqual(uploaded.accounts, local.accounts);
     assert.deepEqual(uploaded.transactions, local.transactions);
+    assert.equal(uploaded.transactions.find(t => t.id === 'mov-1').settledByLinks, true);
+    assert.equal(uploaded.transactions.find(t => t.id === 'compra-recurrente').linkId, 'mov-1');
     assert.deepEqual(uploaded.budgets, local.budgets);
     assert.deepEqual(uploaded.debts, local.debts);
     assert.deepEqual(uploaded.goals, local.goals);

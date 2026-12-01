@@ -5,13 +5,14 @@ const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const html=fs.readFileSync('index.html','utf8');
 const cases=[
- ['Detalles de Inicio', "${breakdown('Detalle de pagos pendientes"],
- ['Gastos realizados', "${breakdown('Mis gastos · realizados'"],
- ['Gastos pendientes', "${breakdown('Mis gastos · pendientes'"],
- ['Proyección por fecha', "${breakdown('Proyectado · pagos hasta '+until"],
- ['Ingresos esperados opcionales', "projection==='expected'?breakdown('Proyectado · ingresos esperados'"],
- ['Saldo real solo movimientos realizados', "effective=t=>t.status==='done'&&!t.deleted"],
- ['Pendientes con fecha de corte', "t.date&&t.date<=until"],
+ ['Detalles de Inicio', "const detailData=(key)=>"],
+ ['Gastos realizados', "title:'Gastos realizados del mes'"],
+ ['Gastos pendientes', "title:'Gastos pendientes del mes'"],
+ ['Proyección por fecha', "title:'Movimientos incluidos en la proyección'"],
+ ['Ingresos esperados opcionales', "projection==='expected'?incomes:[]"],
+ ['Saldo real solo movimientos realizados', "effective=t=>t.status==='done'&&!t.deleted&&!t.settledByLinks"],
+ ['Pendientes con fecha de corte', "const pendingByCutoff=type=>db.transactions.filter(t=>!t.deleted&&t.status==='pending'&&t.type===type&&t.date&&t.date<=until)"],
+ ['Recurrencias sin doble conteo', "reduce((s,t)=>s+pendingExpenseAmount(t,until),0)"],
  ['Exclusión de eliminados', "!t.deleted&&t.status==='pending'"],
  ['Desplegables nativos', '<details class="finance-breakdown">'],
  ['Estilos del desglose', '.finance-breakdown-row']

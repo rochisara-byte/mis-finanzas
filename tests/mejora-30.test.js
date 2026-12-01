@@ -203,7 +203,13 @@ async function runDense(width) {
     dense.transactions.push(tx('dec', '2026-12-01', 'pending', 'expense', 10));
     dense.transactions.push(tx('jan', '2027-01-01', 'pending', 'expense', 10));
     dense.transactions.push({ ...tx('abono', '2026-11-14', 'done', 'expense', 50), linkKind: 'debt', linkId: 'debt-0' });
-    await page.addInitScript(({ key, dense }) => localStorage.setItem(key, JSON.stringify(dense)), { key, dense });
+    await page.route('https://accounts.google.com/**', route => route.abort());
+    await page.addInitScript(({ key, dense }) => {
+      localStorage.setItem(key, JSON.stringify(dense));
+      window.google = { accounts: { oauth2: { initTokenClient(options) {
+        return { requestAccessToken() { options.callback({ error: 'access_denied' }); } };
+      } } } };
+    }, { key, dense });
     await page.goto(url);
     await page.locator('#searchToggle').click();
     await page.locator('#agendaPeriod').selectOption('all');
@@ -236,7 +242,13 @@ async function runDense(width) {
     const empty = structuredClone(fixture);
     empty.budgets = [];
     const blank = await browser.newPage({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
-    await blank.addInitScript(({ key, empty }) => localStorage.setItem(key, JSON.stringify(empty)), { key, empty });
+    await blank.route('https://accounts.google.com/**', route => route.abort());
+    await blank.addInitScript(({ key, empty }) => {
+      localStorage.setItem(key, JSON.stringify(empty));
+      window.google = { accounts: { oauth2: { initTokenClient(options) {
+        return { requestAccessToken() { options.callback({ error: 'access_denied' }); } };
+      } } } };
+    }, { key, empty });
     await blank.goto(url);
     await blank.locator(`${nav} [data-page="Análisis"]`).click();
     const emptyBox = blank.locator('.analysis-tracking-column').first().locator('.empty');
