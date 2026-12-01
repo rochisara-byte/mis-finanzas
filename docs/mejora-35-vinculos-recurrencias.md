@@ -2,7 +2,9 @@
 
 ## Comportamiento
 
-El selector existente **Más detalles > Relacionar con** permite elegir una ocurrencia recurrente pendiente. El vínculo se guarda en el movimiento como `linkKind: "recurrence"` y `linkId` con el identificador exacto de la ocurrencia, no con el de toda la serie. Por eso un gasto aplicado a noviembre nunca reduce automáticamente diciembre.
+El selector existente **Más detalles > Relacionar con** permite elegir una ocurrencia recurrente pendiente solo cuando su opción **Se registra en varios movimientos** está activada. Las recurrencias de pago único no aparecen en esa lista. El vínculo se guarda en el movimiento como `linkKind: "recurrence"` y `linkId` con el identificador exacto de la ocurrencia, no con el de toda la serie. Por eso un gasto aplicado a noviembre nunca reduce automáticamente diciembre.
+
+La opción está desactivada cuando el campo no existe, de modo que los datos antiguos se tratan de forma conservadora como pagos únicos. Al activarla o desactivarla se actualizan las ocurrencias existentes de la misma serie y las nuevas ocurrencias heredan la elección. Una relación ya guardada se conserva y sigue siendo editable aunque posteriormente se desactive la opción; únicamente se impiden vínculos nuevos.
 
 Una ocurrencia puede recibir varios movimientos de gasto. Los realizados afectan el saldo real y se acumulan como importe registrado; la ocurrencia pendiente aporta a la proyección solamente el restante. Los movimientos vinculados que todavía estén pendientes se presentan en la proyección como movimientos propios y se restan del restante de la ocurrencia para no contarlos dos veces. Un excedente se admite, pero el restante nunca baja de cero.
 
@@ -14,6 +16,7 @@ Los movimientos relacionados deben ser gastos no recurrentes. Un ingreso, transf
 
 - La clave de almacenamiento continúa siendo `mis-finanzas-offline-v1`.
 - No existe una migración destructiva: los campos nuevos son opcionales y los registros antiguos conservan su comportamiento.
+- El campo opcional `recurrenceLinkable` controla la disponibilidad en **Relacionar con**; un valor ausente equivale a `false`.
 - Exportación, importación y Google Drive transportan los campos junto con el resto del movimiento.
 - Google Calendar mantiene el recordatorio de la ocurrencia mientras esté pendiente y lo retira cuando se cierra. El evento conserva el valor planificado de la ocurrencia; el progreso detallado se consulta en la aplicación.
 - Las deudas y metas continúan usando los mismos `linkKind` existentes y sus cálculos no cambian.
@@ -27,3 +30,4 @@ Los movimientos relacionados deben ser gastos no recurrentes. Un ingreso, transf
 - Reabrir conserva los movimientos vinculados y no duplica la siguiente ocurrencia.
 - Los vínculos eliminados o revertidos dejan de formar parte del importe registrado.
 - El selector funciona en vista móvil y de escritorio y diferencia las ocurrencias por fecha.
+- Una recurrencia fija no aparece hasta activar **Se registra en varios movimientos**, y vuelve a ocultarse al desactivarla.
