@@ -8,6 +8,8 @@ La opción está desactivada cuando el campo no existe, de modo que los datos an
 
 Una ocurrencia puede recibir varios movimientos de gasto. Los realizados afectan el saldo real y se acumulan como importe registrado; la ocurrencia pendiente aporta a la proyección solamente el restante. Los movimientos vinculados que todavía estén pendientes se presentan en la proyección como movimientos propios y se restan del restante de la ocurrencia para no contarlos dos veces. Un excedente se admite, pero el restante nunca baja de cero.
 
+Eliminar una ocurrencia recurrente elimina únicamente esa fecha. Si todavía no existe la siguiente ocurrencia, la aplicación la crea en la misma operación usando el valor habitual; si ya existe, la reutiliza sin duplicarla. Los registros antiguos sin un valor habitual verificable deben revisarse antes de eliminarse para no cortar la serie silenciosamente.
+
 La ocurrencia se cierra explícitamente con **Marcar realizado**. Si tiene movimientos vinculados, queda identificada con `settledByLinks: true`, no vuelve a descontar su importe y genera una sola ocurrencia siguiente con el valor habitual. Reabrirla elimina esa marca y vuelve a calcular el restante a partir de los vínculos vigentes. Editar, revertir, desvincular o eliminar lógicamente un movimiento modifica el cálculo derivado sin migrar los demás registros.
 
 Los movimientos relacionados deben ser gastos no recurrentes. Un ingreso, transferencia o movimiento que cree otra recurrencia se rechaza para evitar relaciones ambiguas. Al editar un movimiento se conserva su relación con una ocurrencia que ya fue cerrada; para vínculos nuevos solo se muestran ocurrencias pendientes.
@@ -31,3 +33,4 @@ Los movimientos relacionados deben ser gastos no recurrentes. Un ingreso, transf
 - Los vínculos eliminados o revertidos dejan de formar parte del importe registrado.
 - El selector funciona en vista móvil y de escritorio y diferencia las ocurrencias por fecha.
 - Una recurrencia fija no aparece hasta activar **Se registra en varios movimientos**, y vuelve a ocultarse al desactivarla.
+- Eliminar una ocurrencia pendiente conserva la siguiente fecha y no genera duplicados.
