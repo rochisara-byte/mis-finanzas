@@ -1,5 +1,5 @@
-const CACHE_VERSION = 26;
-const SHELL_DIGEST = '5a41f4f723a546125a398625e9b14309b6215a17e5c95ab5850ed55441087031';
+const CACHE_VERSION = 27;
+const SHELL_DIGEST = '9c14cef74ba0b7f525bcff7af64c863e383287963e94fbfdadc4a37488259370';
 const SHELL_CACHE = `mis-finanzas-shell-v${CACHE_VERSION}`;
 const SHELL_PREFIX = 'mis-finanzas-shell-v';
 const root = new URL('./', self.registration.scope);

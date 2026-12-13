@@ -248,12 +248,61 @@ async function runDeleteContinuity(browser, address) {
   } finally { await page.close(); }
 }
 
+async function runPlanning(browser, address, width) {
+  const withMonthlyAndYearly = day => {
+    const data = fixture(day);
+    data.transactions.push({ ...data.transactions[0], id: 'insurance', title: 'Annual insurance',
+      repeat: 'yearly', recurrenceRootId: 'insurance', recurrenceLinkable: false });
+    return data;
+  };
+  const page = await openPage(browser, address, width, withMonthlyAndYearly);
+  try {
+    const before = await page.evaluate(key => localStorage.getItem(key), key);
+    await page.locator('[data-action="showPlanning"]').first().click();
+    assert.equal(await page.locator('h2').filter({ hasText: 'Planificación' }).count(), 1);
+    assert.equal(await page.locator('.planning-projected').count(), 13);
+    assert.equal(await page.locator('.planning-year-toggle[aria-expanded="false"]').count() > 0, true);
+    await page.locator('.planning-year-toggle').first().click();
+    await page.locator('.planning-year').first().locator('.month-toggle').first().click();
+    assert.equal(await page.locator('.planning-row:visible').count() > 0, true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    await page.locator('[data-action="morePlanning"]').click();
+    assert.equal(await page.locator('.planning-projected').count(), 26);
+    assert.match(await page.locator('.planning-limit').textContent(), /24 meses/);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), before);
+
+    await page.locator('[data-action="showHistory"]').click();
+    assert.equal(await page.locator('.transaction[data-id="market"]').count(), 1);
+    assert.equal(await page.locator('.transaction[data-id="insurance"]').count(), 1);
+    assert.equal(await page.locator('.planning-projected').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    console.log(`ok - planificación finita y historial intacto a ${width}px`);
+  } finally { await page.close(); }
+}
+
+async function runFinishRecurrence(browser, address) {
+  const page = await openPage(browser, address, 390);
+  try {
+    await page.evaluate(() => actionMenu('market'));
+    assert.equal(await page.locator('[data-action="endRecurrence"]').count(), 1);
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('[data-action="endRecurrence"]').click();
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions
+      .find(t => t.id === 'market')?.repeat === '', key);
+    await page.locator('[data-action="showPlanning"]').first().click();
+    assert.equal(await page.locator('.planning-projected').count(), 0);
+    assert.equal(await page.locator('.planning-row[data-id="market"]').count(), 1);
+    console.log('ok - finalizar recurrencia conserva la última fecha y detiene previsiones');
+  } finally { await page.close(); }
+}
+
 (async () => {
   const server = serverForTest();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({ headless: true,
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox'] });
-  try { await runFull(browser, address); await runDesktop(browser, address); await runOptIn(browser, address); await runDeleteContinuity(browser, address); }
+  try { await runFull(browser, address); await runDesktop(browser, address); await runOptIn(browser, address); await runDeleteContinuity(browser, address); await runPlanning(browser, address, 390); await runPlanning(browser, address, 1280); await runFinishRecurrence(browser, address); }
   finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
