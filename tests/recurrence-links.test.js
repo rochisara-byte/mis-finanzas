@@ -219,12 +219,41 @@ async function runOptIn(browser, address) {
   } finally { await page.close(); }
 }
 
+async function runDeleteContinuity(browser, address) {
+  const page = await openPage(browser, address, 390);
+  try {
+    await page.evaluate(() => actionMenu('market'));
+    page.once('dialog', async dialog => {
+      assert.match(dialog.message(), /solo esta ocurrencia.*continuará/i);
+      await dialog.accept();
+    });
+    await page.locator('[data-action="delete"]').click();
+    await page.waitForFunction(key => {
+      const data = JSON.parse(localStorage.getItem(key));
+      return data.transactions.find(t => t.id === 'market')?.deleted === true
+        && data.transactions.some(t => t.recurrenceParentId === 'market' && !t.deleted);
+    }, key);
+    const result = await page.evaluate(key => {
+      const data = JSON.parse(localStorage.getItem(key));
+      const source = data.transactions.find(t => t.id === 'market');
+      const next = data.transactions.find(t => t.recurrenceParentId === 'market' && !t.deleted);
+      return { source, next, expectedDate: nextDate(source.date, source.repeat) };
+    }, key);
+    assert.equal(result.next.date, result.expectedDate);
+    assert.equal(result.next.status, 'pending');
+    assert.equal(result.next.amount, result.source.recurrenceAmount);
+    assert.equal(result.source.deleted, true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    console.log('ok - eliminar una ocurrencia móvil conserva la siguiente fecha');
+  } finally { await page.close(); }
+}
+
 (async () => {
   const server = serverForTest();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({ headless: true,
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox'] });
-  try { await runFull(browser, address); await runDesktop(browser, address); await runOptIn(browser, address); }
+  try { await runFull(browser, address); await runDesktop(browser, address); await runOptIn(browser, address); await runDeleteContinuity(browser, address); }
   finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

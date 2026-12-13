@@ -94,6 +94,7 @@ globalThis.__finanzasTest = {
   setHabitualAmount,
   setRecurrenceLinkable,
   createNextOccurrence,
+  deleteMovement,
   recurrenceApplied,
   recurrenceRemaining,
   recurrenceProjectedRemaining,
@@ -348,6 +349,46 @@ test('deleted recurring records do not generate occurrences or duplicate deleted
   app.__finanzasTest.mark('r1');
   app.__finanzasTest.mark('r1');
   assert.strictEqual(app.__finanzasTest.db.transactions.length, 2);
+});
+
+test('deleting an unpaid recurring occurrence preserves the series at the next date', () => {
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [tx({ id: 'vet', title: 'Veterinaria', date: '2026-11-17' })] }));
+  assert.strictEqual(app.__finanzasTest.deleteMovement('vet'), true);
+  const source = app.__finanzasTest.db.transactions.find(t => t.id === 'vet');
+  const next = app.__finanzasTest.db.transactions.find(t => t.recurrenceParentId === 'vet');
+  assert.strictEqual(source.deleted, true);
+  assert.strictEqual(next.date, '2026-12-17');
+  assert.strictEqual(next.status, 'pending');
+  assert.strictEqual(next.amount, 100);
+  assert.strictEqual(app.__finanzasTest.db.transactions.length, 2);
+});
+
+test('deleting a recurring occurrence reuses an existing next occurrence without duplicates', () => {
+  const source = tx({ id: 'vet', date: '2026-11-17', generatedNextId: 'vet-dec' });
+  const next = tx({ id: 'vet-dec', date: '2026-12-17', recurrenceParentId: 'vet', recurrenceRootId: 'vet' });
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [source, next] }));
+  assert.strictEqual(app.__finanzasTest.deleteMovement('vet'), true);
+  assert.strictEqual(app.__finanzasTest.db.transactions.find(t => t.id === 'vet').deleted, true);
+  assert.strictEqual(app.__finanzasTest.db.transactions.find(t => t.id === 'vet-dec').deleted, undefined);
+  assert.strictEqual(app.__finanzasTest.db.transactions.length, 2);
+});
+
+test('deleting a non recurring movement keeps previous behavior', () => {
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [tx({ id: 'single', repeat: '' })] }));
+  assert.strictEqual(app.__finanzasTest.deleteMovement('single'), true);
+  assert.strictEqual(app.__finanzasTest.db.transactions[0].deleted, true);
+  assert.strictEqual(app.__finanzasTest.db.transactions.length, 1);
+});
+
+test('an incomplete legacy recurrence is not deleted when its next value cannot be preserved', () => {
+  const app = runApp();
+  setDb(app, baseDb({ transactions: [tx({ id: 'legacy', recurrenceAmount: undefined })] }));
+  assert.strictEqual(app.__finanzasTest.deleteMovement('legacy'), false);
+  assert.strictEqual(app.__finanzasTest.db.transactions[0].deleted, undefined);
+  assert.strictEqual(app.__finanzasTest.db.transactions.length, 1);
 });
 
 test('recurrence relationship persists after saving and reloading', () => {
