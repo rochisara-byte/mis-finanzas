@@ -95,6 +95,8 @@ globalThis.__finanzasTest = {
   setRecurrenceLinkable,
   createNextOccurrence,
   deleteMovement,
+  finishRecurrence,
+  planningProjection,
   recurrenceApplied,
   recurrenceRemaining,
   recurrenceProjectedRemaining,
@@ -102,8 +104,11 @@ globalThis.__finanzasTest = {
   expenseForecastAmount,
   linkedTransactions,
   groupTransactions,
+  today,
   setAgendaPeriod(value) { agendaPeriod = value; },
   setHistoryMode(value) { historyMode = value; },
+  setPlanningMode(value) { planningMode = value; },
+  setPlanningMonths(value) { planningMonths = value; },
   accountBalance,
   total,
   due,
@@ -578,4 +583,97 @@ test('all-period agenda and history render a bounded batch from a large archive'
   assert.strictEqual((app.__finanzasTest.groupTransactions().match(/class="item transaction"/g) || []).length, 100);
   app.__finanzasTest.setHistoryMode(true);
   assert.strictEqual((app.__finanzasTest.groupTransactions().match(/class="item transaction"/g) || []).length, 100);
+});
+
+test('planning previews monthly and yearly recurrences for twelve months without persisting them', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  setDb(app, baseDb({ transactions: [
+    tx({ id: 'monthly', title: 'Veterinaria', date: now, amount: 80, recurrenceAmount: 100, recurrenceRootId: 'monthly' }),
+    tx({ id: 'yearly', title: 'Seguro anual', date: now, repeat: 'yearly', recurrenceRootId: 'yearly' }),
+  ] }));
+  const before = JSON.stringify(app.__finanzasTest.db);
+  const plan = app.__finanzasTest.planningProjection();
+  const monthly = plan.rows.filter(t => t.planningProjected && t.recurrenceRootId === 'monthly');
+  const yearly = plan.rows.filter(t => t.planningProjected && t.recurrenceRootId === 'yearly');
+  assert.strictEqual(monthly.length, 12);
+  assert.strictEqual(yearly.length, 1);
+  assert.ok(monthly.every(t => t.amount === 100));
+  assert.ok(monthly.some(t => t.date.slice(0, 4) > now.slice(0, 4)));
+  assert.strictEqual(JSON.stringify(app.__finanzasTest.db), before);
+});
+
+test('planning starts after an existing real occurrence and never duplicates its date', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  const nextDate = app.__finanzasTest.nextDate(now, 'monthly');
+  setDb(app, baseDb({ transactions: [
+    tx({ id: 'root', date: now, status: 'done', recurrenceRootId: 'root', generatedNextId: 'real-next' }),
+    tx({ id: 'real-next', date: nextDate, recurrenceRootId: 'root', recurrenceParentId: 'root' }),
+  ] }));
+  const plan = app.__finanzasTest.planningProjection();
+  assert.strictEqual(plan.rows.filter(t => !t.planningProjected && t.id === 'real-next').length, 1);
+  assert.strictEqual(plan.rows.filter(t => t.planningProjected && t.date === nextDate).length, 0);
+});
+
+test('planning expands to twenty-four months but remains finite', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  setDb(app, baseDb({ transactions: [tx({ id: 'monthly', date: now, recurrenceRootId: 'monthly' })] }));
+  app.__finanzasTest.setPlanningMonths(24);
+  const plan = app.__finanzasTest.planningProjection();
+  assert.strictEqual(plan.rows.filter(t => t.planningProjected).length, 24);
+  assert.strictEqual(plan.truncated, false);
+});
+
+test('planning does not invent future amounts for incomplete legacy recurrences', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  setDb(app, baseDb({ transactions: [tx({ id: 'legacy', date: now, recurrenceAmount: undefined })] }));
+  const plan = app.__finanzasTest.planningProjection();
+  assert.strictEqual(plan.rows.filter(t => t.planningProjected).length, 0);
+  assert.strictEqual(plan.rows.some(t => t.id === 'legacy' && !t.planningProjected), true);
+});
+
+test('planning does not revive a series whose latest occurrence was already deleted', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  const deletedDate = app.__finanzasTest.nextDate(now, 'monthly');
+  setDb(app, baseDb({ transactions: [
+    tx({ id: 'root', date: now, status: 'done', recurrenceRootId: 'root' }),
+    tx({ id: 'deleted-tail', date: deletedDate, recurrenceRootId: 'root', recurrenceParentId: 'root', deleted: true }),
+  ] }));
+  const plan = app.__finanzasTest.planningProjection();
+  assert.strictEqual(plan.rows.filter(t => t.planningProjected).length, 0);
+});
+
+test('finishing a recurrence preserves its last pending movement and removes future previews', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  const next = app.__finanzasTest.nextDate(now, 'monthly');
+  setDb(app, baseDb({ transactions: [
+    tx({ id: 'root', date: now, status: 'done', recurrenceRootId: 'root', generatedNextId: 'last' }),
+    tx({ id: 'last', date: next, recurrenceRootId: 'root', recurrenceParentId: 'root' }),
+  ] }));
+  assert.strictEqual(app.__finanzasTest.finishRecurrence('root'), true);
+  const last = app.__finanzasTest.db.transactions.find(t => t.id === 'last');
+  assert.strictEqual(last.repeat, '');
+  const plan = app.__finanzasTest.planningProjection();
+  assert.strictEqual(plan.rows.filter(t => t.planningProjected).length, 0);
+  assert.strictEqual(plan.rows.some(t => t.id === 'last' && !t.planningProjected), true);
+  app.__finanzasTest.mark('last');
+  assert.strictEqual(app.__finanzasTest.db.transactions.length, 2);
+});
+
+test('history keeps future annual pending movements alongside completed records', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  setDb(app, baseDb({ transactions: [
+    tx({ id: 'future-yearly', date: app.__finanzasTest.nextDate(now, 'yearly'), repeat: 'yearly' }),
+    tx({ id: 'paid', date: now, status: 'done', repeat: '' }),
+  ] }));
+  app.__finanzasTest.setHistoryMode(true);
+  const html = app.__finanzasTest.groupTransactions();
+  assert.match(html, /data-id="future-yearly"/);
+  assert.match(html, /data-id="paid"/);
 });

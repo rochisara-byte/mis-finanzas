@@ -10,6 +10,14 @@ Una ocurrencia puede recibir varios movimientos de gasto. Los realizados afectan
 
 Eliminar una ocurrencia recurrente elimina únicamente esa fecha. Si todavía no existe la siguiente ocurrencia, la aplicación la crea en la misma operación usando el valor habitual; si ya existe, la reutiliza sin duplicarla. Los registros antiguos sin un valor habitual verificable deben revisarse antes de eliminarse para no cortar la serie silenciosamente.
 
+## Planificación futura
+
+La vista **Planificación** calcula en memoria las próximas fechas recurrentes durante doce meses y permite ampliar una sola vez hasta veinticuatro meses. Las agrupa por año y mes, contraídos inicialmente, y limita la generación a 500 previsiones para evitar vistas o cálculos sin fin. Las recurrencias mensuales, semanales, personalizadas y anuales siguen la misma regla de fecha que las ocurrencias reales.
+
+Una fila **Previsto** no es un movimiento guardado: no modifica el saldo real, la proyección financiera vigente, Google Calendar, Google Drive, exportaciones ni sincronizaciones. La siguiente ocurrencia real continúa creándose únicamente al cerrar o eliminar la ocurrencia vigente. Si una fecha real ya existe, la planificación comienza después de ella y no la duplica.
+
+**Historial** conserva su comportamiento anterior y continúa mostrando juntos los movimientos pendientes y realizados, incluidos los pendientes futuros. La acción **Finalizar recurrencia** conserva la última ocurrencia pendiente como movimiento único y evita nuevas ocurrencias y previsiones.
+
 La ocurrencia se cierra explícitamente con **Marcar realizado**. Si tiene movimientos vinculados, queda identificada con `settledByLinks: true`, no vuelve a descontar su importe y genera una sola ocurrencia siguiente con el valor habitual. Reabrirla elimina esa marca y vuelve a calcular el restante a partir de los vínculos vigentes. Editar, revertir, desvincular o eliminar lógicamente un movimiento modifica el cálculo derivado sin migrar los demás registros.
 
 Los movimientos relacionados deben ser gastos no recurrentes. Un ingreso, transferencia o movimiento que cree otra recurrencia se rechaza para evitar relaciones ambiguas. Al editar un movimiento se conserva su relación con una ocurrencia que ya fue cerrada; para vínculos nuevos solo se muestran ocurrencias pendientes.
@@ -34,3 +42,5 @@ Los movimientos relacionados deben ser gastos no recurrentes. Un ingreso, transf
 - El selector funciona en vista móvil y de escritorio y diferencia las ocurrencias por fecha.
 - Una recurrencia fija no aparece hasta activar **Se registra en varios movimientos**, y vuelve a ocultarse al desactivarla.
 - Eliminar una ocurrencia pendiente conserva la siguiente fecha y no genera duplicados.
+- Planificación muestra doce o veinticuatro meses sin persistir previsiones y sin alterar Historial.
+- Finalizar una recurrencia conserva la última fecha pendiente y elimina solamente su repetición futura.
