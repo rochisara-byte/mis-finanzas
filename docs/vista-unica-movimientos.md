@@ -33,7 +33,13 @@ La preferencia sobre incluir solo gastos o incluir ingresos y gastos se conserva
 
 No se modifican las claves ni el formato de movimientos, cuentas, listas, recurrencias, adjuntos o configuración de sincronización. La pantalla usa las mismas operaciones de creación, edición, pago, reversión y relación con recurrencias que ya existían.
 
-La versión del shell PWA pasa a 28 para que la aplicación instalada reciba los cambios de interfaz. El digest del shell se valida con la prueba de caché.
+La versión del shell PWA pasa a 29 para que la aplicación instalada reciba los cambios de interfaz. El digest del shell se valida con la prueba de caché.
+
+## Ajuste compacto de la vista
+
+La configuración de Proyección incorpora un ícono pequeño de calendario dentro de la misma franja resumida. Los selectores de mes, año y estado, junto con la acción **Más filtros**, comparten una sola línea; los filtros excepcionales se abren en un panel flotante y no desplazan la lista.
+
+Los movimientos vuelven a agruparse en acordeones diarios. Cada encabezado muestra día, mes y año en texto completo, además del número de movimientos. La primera fecha visible comienza abierta y las demás contraídas; la elección de abrir o cerrar una fecha se conserva mientras la vista permanece activa. Como la fecha ya aparece en el encabezado, cada fila muestra directamente su estado (`Realizado`, `Pendiente` o `Previsto`) para evitar información duplicada.
 
 ## Regresiones cubiertas
 

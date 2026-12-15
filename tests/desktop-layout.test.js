@@ -193,6 +193,8 @@ async function main() {
     await page.locator('#desktopNav [data-page="Inicio"]').click();
     await page.locator('#movementYear').selectOption('2026');
     await page.locator('#movementMonth').selectOption('10');
+    const expenseRow = page.locator('.transaction[data-id="gasto-1"]');
+    if (!await expenseRow.isVisible()) await expenseRow.locator('xpath=ancestor::section[contains(@class,"movement-date")]').locator('.date-toggle').click();
     await page.locator('.transaction[data-id="gasto-1"] [data-action="actions"]').click();
     await page.locator('[data-action="edit"][data-id="gasto-1"]').click();
     assert.equal(await page.locator('#modal[data-inline-quick=false] .quick-head').count(), 1);
