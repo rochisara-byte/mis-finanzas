@@ -10,7 +10,7 @@ const cases=[
  ['Gastos pendientes', "title:'Gastos pendientes del mes'"],
  ['Proyección por fecha', "title:'Movimientos incluidos en la proyección'"],
  ['Ingresos esperados opcionales', "projection==='expected'?incomes:[]"],
- ['Saldo real solo movimientos realizados', "effective=t=>t.status==='done'&&!t.deleted&&!t.settledByLinks"],
+ ['Saldo real solo movimientos realizados', "effective=t=>isDone(t)&&!t.deleted&&!t.settledByLinks"],
  ['Pendientes con fecha de corte', "const pendingByCutoff=type=>db.transactions.filter(t=>!t.deleted&&t.status==='pending'&&t.type===type&&t.date&&t.date<=until)"],
  ['Recurrencias sin doble conteo', "reduce((s,t)=>s+pendingExpenseAmount(t,until),0)"],
  ['Exclusión de eliminados', "!t.deleted&&t.status==='pending'"],
