@@ -49,6 +49,10 @@ async function run(width) {
       if (await page.locator('#driveToastDismiss').isVisible()) await page.locator('#driveToastDismiss').click();
       await page.screenshot({ path: path.join(captureDir, `${name}-${width}.png`), fullPage: true }); };
     const nav = width >= 1024 ? '#desktopNav' : '#nav';
+    const revealMovement = async id => {
+      const row = page.locator(`.transaction[data-id="${id}"]`);
+      if (!await row.isVisible()) await row.locator('xpath=ancestor::section[contains(@class,"movement-date")]').locator('.date-toggle').click();
+    };
     assert.equal(await page.locator('.movement-primary-filters select').count(), 3);
     assert.equal(await page.locator('#movementMonth').inputValue(), '11');
     assert.equal(await page.locator('#movementYear').inputValue(), '2026');
@@ -113,9 +117,11 @@ async function run(width) {
     await page.locator(`${nav} [data-page="Inicio"]`).click();
     assert.equal(await page.locator('#movementMonth').inputValue(), '11');
     assert.equal(await page.locator('#movementYear').inputValue(), '2026');
+    await revealMovement('today');
     await page.locator('.transaction[data-id="today"] [data-action="actions"]').click();
     await page.locator('[data-action="edit"][data-id="today"]').click();
     await page.locator('#modal .quick-close').click();
+    await revealMovement('late');
     await page.locator('.transaction[data-id="late"] [data-action="actions"]').click();
     await page.locator('[data-action="edit"][data-id="late"]').click();
     await page.locator('#modal .quick-details > summary').click();

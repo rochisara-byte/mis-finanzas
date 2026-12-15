@@ -33,6 +33,19 @@ async function run(width) {
     assert.equal(await page.locator('#movementYear').inputValue(), '2026');
     assert.equal(await page.locator('#movementMonth').inputValue(), '11');
     assert.equal(await page.locator('.movement-results .transaction').count(), 96);
+    assert.equal(await page.locator('.projection-details .projection-icon svg').count(), 1);
+    assert.equal(await page.locator('.movement-filter-line > .movement-more-filters').count(), 1);
+    const filterTops = await Promise.all(['#movementMonth', '#movementYear', '#historyStatus', '.movement-more-filters summary']
+      .map(selector => page.locator(selector).boundingBox().then(box => Math.round(box.y))));
+    assert.equal(Math.max(...filterTops) - Math.min(...filterTops) <= 2, true);
+    assert.equal(await page.locator('.movement-date').count(), 2);
+    assert.match(await page.locator('.movement-date').first().locator('.movement-date-label').textContent(), /2 de noviembre de 2026/i);
+    assert.equal(await page.locator('.movement-date').first().locator('.date-group-body').isVisible(), true);
+    assert.match(await page.locator('.movement-date').nth(1).locator('.movement-date-label').textContent(), /1 de noviembre de 2026/i);
+    assert.equal(await page.locator('.movement-date').nth(1).locator('.date-group-body').isVisible(), false);
+    await page.locator('.movement-date').nth(1).locator('.date-toggle').click();
+    assert.equal(await page.locator('.movement-date').nth(1).locator('.date-group-body').isVisible(), true);
+    await page.evaluate(() => scrollTo(0, 0));
     await capture('movimientos-mes');
 
     await page.locator('#movementMonth').selectOption('10');
