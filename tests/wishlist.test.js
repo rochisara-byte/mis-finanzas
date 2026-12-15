@@ -109,7 +109,6 @@ async function run(width) {
     assert.match(await page.locator('.analysis-tracking-column').first().textContent(), /360/);
     await page.locator(`${nav} [data-page="Inicio"]`).click();
     assert.match(await page.locator('.summary-grid').textContent(), /640/);
-    await page.locator('[data-action="showHistory"]').click();
     await page.locator(`.transaction[data-id="${db.transactions[0].id}"] [data-action="actions"]`).click();
     await page.locator('[data-action="edit"]').click();
     await page.locator('#modal #quickEntry').fill('Bicicleta ficticia 370');
@@ -192,7 +191,6 @@ async function run(width) {
     assert.equal(JSON.stringify(await stored()), beforeInvalid);
 
     await page.locator(`${nav} [data-page="Inicio"]`).click();
-    await page.locator('[data-action="showHistory"]').click();
     await page.locator(`.transaction[data-id="${db.transactions[0].id}"] [data-action="actions"]`).click();
     page.once('dialog', dialog => dialog.accept());
     await page.locator('[data-action="delete"]').click();

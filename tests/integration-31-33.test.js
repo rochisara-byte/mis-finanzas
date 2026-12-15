@@ -117,8 +117,9 @@ async function run(width) {
     await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).wishes[0].estimate === 2000, key);
     assert.equal((await saved()).transactions.find(t => t.id === purchase.id).wishId, wishId);
     await page.locator(`${nav} [data-page="Inicio"]`).click();
-    await page.locator('[data-action="showHistory"]').click();
-    assert.equal(await page.locator('.history-month').count(), 1);
+    await page.locator('#movementYear').selectOption('2026');
+    await page.locator('#movementMonth').selectOption('11');
+    assert.equal(await page.locator('.movement-primary-filters').count(), 1);
     assert.equal(await page.locator(`.transaction[data-id="${purchase.id}"]`).count(), 1);
     await page.locator(`.transaction[data-id="${purchase.id}"] [data-action="actions"]`).click();
     page.once('dialog', dialog => dialog.accept());
