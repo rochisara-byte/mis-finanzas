@@ -113,6 +113,9 @@ async function cancelledScenario(id) {
 
 async function main() {
   const shared = api(), first = device(shared, [expense('uno'), expense('futuro', { repeat: 'monthly', recurrenceParentId: 'uno' })]);
+  assert.equal(first.win.MisFinanzasCalendar.eligible(expense('omitido', { status: 'skipped' })), false);
+  assert.equal(first.win.MisFinanzasCalendar.eligible(expense('parcial', { status: 'partially_closed', skippedAmount: 400 })), false);
+  assert.equal(first.win.MisFinanzasCalendar.eligible(expense('pendiente')), true);
   assert.equal((await first.engine.reconcile()).skipped, 'disabled');
   await first.engine.authorize();
   assert.equal(first.engine.authorized, true);assert.equal(first.engine.enabled, false);

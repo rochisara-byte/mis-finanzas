@@ -159,6 +159,17 @@ async function test(name, run) {
 }
 
 async function main() {
+  await test('Drive acepta omisiones y cierres parciales válidos sin cambiar registros antiguos', async () => {
+    const pending = data().transactions[0];
+    const skipped = { ...pending, id: 'omitido', status: 'skipped', skippedAt: '2026-01-10T12:00:00.000Z', skipReason: 'Motivo ficticio' };
+    const partial = { ...pending, id: 'parcial', status: 'partially_closed', type: 'expense', repeat: 'monthly',
+      amount: 100, skippedAmount: 60, closedAt: '2026-01-10T12:00:00.000Z', closureReason: 'Cierre ficticio' };
+    const instance = app(data(), drive());
+    const normalized = instance.api.normalizeRemote(data({ transactions: [pending, skipped, partial] }));
+    assert.deepEqual(Array.from(normalized.transactions, t => t.status), ['pending', 'skipped', 'partially_closed']);
+    assert.equal(normalized.transactions[2].skippedAmount, 60);
+    assert.throws(() => instance.api.normalizeRemote(data({ transactions: [{ ...partial, skippedAmount: 101 }] })), /cierres parciales inválidos/);
+  });
   await test('deseos y vínculos explícitos sobreviven a Drive sin alterar datos locales antiguos', async () => {
     const wish = { id: 'deseo-ficticio', name: 'Compra ficticia', estimate: 80, kind: 'product', category: 'Ejemplo' };
     const remote = data({ wishes: [wish], transactions: [{ ...data().transactions[0], wishId: wish.id, repeat: '' }] });
