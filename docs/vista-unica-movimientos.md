@@ -33,7 +33,7 @@ La preferencia sobre incluir solo gastos o incluir ingresos y gastos se conserva
 
 No se modifican las claves ni el formato de movimientos, cuentas, listas, recurrencias, adjuntos o configuración de sincronización. La pantalla usa las mismas operaciones de creación, edición, pago, reversión y relación con recurrencias que ya existían.
 
-La versión del shell PWA pasa a 29 para que la aplicación instalada reciba los cambios de interfaz. El digest del shell se valida con la prueba de caché.
+La versión del shell PWA pasa a 30 para que la aplicación instalada reciba los cambios de interfaz. El digest del shell se valida con la prueba de caché.
 
 ## Ajuste compacto de la vista
 
@@ -41,8 +41,14 @@ La configuración de Proyección incorpora un ícono pequeño de calendario dent
 
 Los movimientos vuelven a agruparse en acordeones diarios. Cada encabezado muestra día, mes y año en texto completo, además del número de movimientos. La primera fecha visible comienza abierta y las demás contraídas; la elección de abrir o cerrar una fecha se conserva mientras la vista permanece activa. Como la fecha ya aparece en el encabezado, cada fila muestra directamente su estado (`Realizado`, `Pendiente` o `Previsto`) para evitar información duplicada.
 
+## Límite de fechas por mes
+
+Cada mes muestra inicialmente un máximo de cinco fechas para mantener la lista compacta. En el mes actual o en meses anteriores se ven primero las cinco fechas más recientes; en un mes futuro se ven primero las cinco fechas próximas. Cuando existen más fechas, la acción **Ver N fechas más** despliega el resto y cambia a **Ver menos** para recuperar la vista compacta.
+
+El límite se aplica de manera independiente a cada mes cuando se consultan varios meses. Expandir o contraer fechas es únicamente un estado visual de la sesión: no modifica movimientos, recurrencias, saldos, almacenamiento local ni sincronizaciones.
+
 ## Regresiones cubiertas
 
-Las pruebas verifican la vista unificada en anchos móvil y escritorio, filtros principales y avanzados, búsqueda, períodos futuros, supresión de duplicados, límite de recurrencias, configuración de proyección, creación y reversión de movimientos, vínculos de recurrencia y compatibilidad con Calendar, Drive y PWA.
+Las pruebas verifican la vista unificada en anchos móvil y escritorio, el límite inicial de cinco fechas, la expansión y contracción sin alterar el almacenamiento, filtros principales y avanzados, búsqueda, períodos futuros, supresión de duplicados, límite de recurrencias, configuración de proyección, creación y reversión de movimientos, vínculos de recurrencia y compatibilidad con Calendar, Drive y PWA.
 
 Verificación final: `node --test --test-concurrency=1 tests\*.test.js` completó 22 archivos de prueba, con 22 aprobados y 0 fallos. Todas las pruebas utilizaron datos ficticios y simuladores; no se accedió a Google Calendar, Google Drive ni datos financieros reales.

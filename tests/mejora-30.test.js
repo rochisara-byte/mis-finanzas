@@ -51,11 +51,15 @@ async function run(width) {
     const nav = width >= 1024 ? '#desktopNav' : '#nav';
     const revealMovement = async id => {
       const row = page.locator(`.transaction[data-id="${id}"]`);
+      if (!await row.count()) await page.locator('[data-action="toggleMovementDates"]').click();
       if (!await row.isVisible()) await row.locator('xpath=ancestor::section[contains(@class,"movement-date")]').locator('.date-toggle').click();
     };
     assert.equal(await page.locator('.movement-primary-filters select').count(), 3);
     assert.equal(await page.locator('#movementMonth').inputValue(), '11');
     assert.equal(await page.locator('#movementYear').inputValue(), '2026');
+    assert.equal(await page.locator('.movement-results .transaction').count(), 6);
+    assert.match(await page.locator('[data-action="toggleMovementDates"]').textContent(), /Ver 2 fechas más/);
+    await page.locator('[data-action="toggleMovementDates"]').click();
     assert.equal(await page.locator('.movement-results .transaction').count(), 8);
     assert.equal(await page.locator('[data-action="showHistory"],[data-action="showPlanning"]').count(), 0);
     await capture('inicio');
@@ -131,7 +135,8 @@ async function run(width) {
     assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
     await page.reload();
     assert.equal(await page.locator('#movementMonth').inputValue(), '11');
-    assert.equal(await page.locator('.movement-results .transaction').count(), 8);
+    assert.equal(await page.locator('.movement-results .transaction').count(), 6);
+    assert.match(await page.locator('[data-action="toggleMovementDates"]').textContent(), /Ver 2 fechas más/);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
     assert.deepEqual(errors, []);
     await page.close();
@@ -161,6 +166,8 @@ async function runDense(width) {
       } } } };
     }, { key, dense });
     await page.goto(url);
+    assert.equal(await page.locator('.movement-results .transaction').count(), 7);
+    await page.locator('[data-action="toggleMovementDates"]').click();
     assert.equal(await page.locator('.movement-results .transaction').count(), 9);
     await page.locator('#movementMonth').selectOption('');
     await page.locator('#movementYear').selectOption('');
