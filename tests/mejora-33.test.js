@@ -48,6 +48,31 @@ async function run(width) {
     await page.evaluate(() => scrollTo(0, 0));
     await capture('movimientos-mes');
 
+    await page.evaluate(({ key, fixture }) => {
+      const db = structuredClone(fixture);
+      db.transactions = Array.from({ length: 8 }, (_, index) => ({
+        ...fixture.transactions[0], id: `fecha-${index}`, title: `Fecha ficticia ${index}`,
+        date: `2026-11-${String(9 - index).padStart(2, '0')}`,
+        created: `2026-11-${String(9 - index).padStart(2, '0')}T12:00:00Z`,
+      }));
+      localStorage.setItem(key, JSON.stringify(db));
+    }, { key, fixture });
+    await page.reload();
+    const limitedStorage = await page.evaluate(key => localStorage.getItem(key), key);
+    assert.equal(await page.locator('.movement-date').count(), 5);
+    assert.match(await page.locator('.movement-date').first().textContent(), /9 de noviembre de 2026/i);
+    assert.match(await page.locator('.movement-date').last().textContent(), /5 de noviembre de 2026/i);
+    assert.match(await page.locator('[data-action="toggleMovementDates"]').textContent(), /Ver 3 fechas más/);
+    await capture('movimientos-limite-fechas');
+    await page.locator('[data-action="toggleMovementDates"]').click();
+    assert.equal(await page.locator('.movement-date').count(), 8);
+    assert.match(await page.locator('[data-action="toggleMovementDates"]').textContent(), /Ver menos/);
+    await page.locator('[data-action="toggleMovementDates"]').click();
+    assert.equal(await page.locator('.movement-date').count(), 5);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), limitedStorage);
+    await page.evaluate(({ key, fixture }) => localStorage.setItem(key, JSON.stringify(fixture)), { key, fixture });
+    await page.reload();
+
     await page.locator('#movementMonth').selectOption('10');
     assert.equal(await page.locator('.movement-results .transaction').count(), 2);
     await page.locator('.movement-more-filters summary').click();
