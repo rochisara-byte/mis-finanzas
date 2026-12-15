@@ -104,17 +104,22 @@ globalThis.__finanzasTest = {
   expenseForecastAmount,
   linkedTransactions,
   groupTransactions,
+  movementRows,
+  movementHorizonEnd,
   today,
   setAgendaPeriod(value) { agendaPeriod = value; },
   setHistoryMode(value) { historyMode = value; },
   setPlanningMode(value) { planningMode = value; },
   setPlanningMonths(value) { planningMonths = value; },
+  setMovementPeriod(year, month) { movementYear = year; movementMonth = month; },
+  setMovementStatus(value) { historyStatus = value; },
   accountBalance,
   total,
   due,
   future,
   projected,
   persist,
+  getUntil() { return until; },
   setUntil(value) { until = value; },
   setProjection(value) { projection = value; },
 };`, context);
@@ -556,7 +561,7 @@ test('ambiguous legacy recurring amount requires review, without changing histor
   assert.strictEqual(app.__finanzasTest.habitualAmount(next), 100);
 });
 
-test('agenda hides completed from pending and history keeps them accessible', () => {
+test('the unified movement view keeps completed and pending records together and filterable', () => {
   const day = new Date().toLocaleDateString('en-CA');
   const app = runApp();
   setDb(app, baseDb({ transactions: [
@@ -564,25 +569,58 @@ test('agenda hides completed from pending and history keeps them accessible', ()
     tx({ id: 'done', date: day, repeat: '', status: 'done', completedAt: new Date().toISOString() }),
   ] }));
   let html = app.__finanzasTest.groupTransactions();
-  assert.match(html, /Completados/);
-  assert.match(html, /data-id="pending"/);
-  assert.doesNotMatch(html, /data-id="done"/);
-  app.__finanzasTest.setHistoryMode(true);
-  html = app.__finanzasTest.groupTransactions();
   assert.match(html, /data-id="pending"/);
   assert.match(html, /data-id="done"/);
+  assert.match(html, /Pendiente/);
+  assert.match(html, /Realizado/);
+  app.__finanzasTest.setMovementStatus('pending');
+  html = app.__finanzasTest.groupTransactions();
+  assert.match(html, /data-id="pending"/);
+  assert.doesNotMatch(html, /data-id="done"/);
 });
 
-test('all-period agenda and history render a bounded batch from a large archive', () => {
+test('a selected future month integrates virtual recurrences without persisting or changing the projection cutoff', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  const future = app.__finanzasTest.nextDate(now, 'monthly').slice(0, 7);
+  setDb(app, baseDb({ transactions: [
+    tx({ id: 'monthly', title: 'Mercado', date: now, repeat: 'monthly', recurrenceRootId: 'monthly', recurrenceAmount: 100 }),
+  ] }));
+  const before = JSON.stringify(app.__finanzasTest.db);
+  const cutoff = app.__finanzasTest.getUntil();
+  app.__finanzasTest.setMovementPeriod(future.slice(0, 4), future.slice(5, 7));
+  const rows = app.__finanzasTest.movementRows();
+  assert.strictEqual(rows.length, 1);
+  assert.strictEqual(rows[0].planningProjected, true);
+  assert.strictEqual(rows[0].date.slice(0, 7), future);
+  assert.match(app.__finanzasTest.groupTransactions(), /Previsto/);
+  assert.strictEqual(JSON.stringify(app.__finanzasTest.db), before);
+  assert.strictEqual(app.__finanzasTest.getUntil(), cutoff);
+});
+
+test('a real future occurrence replaces its virtual preview for the same series and date', () => {
+  const app = runApp();
+  const now = app.__finanzasTest.today();
+  const next = app.__finanzasTest.nextDate(now, 'monthly');
+  setDb(app, baseDb({ transactions: [
+    tx({ id: 'root', date: now, status: 'done', repeat: 'monthly', recurrenceRootId: 'root', generatedNextId: 'real-next' }),
+    tx({ id: 'real-next', date: next, status: 'pending', repeat: 'monthly', recurrenceRootId: 'root', recurrenceParentId: 'root' }),
+  ] }));
+  app.__finanzasTest.setMovementPeriod(next.slice(0, 4), next.slice(5, 7));
+  const rows = app.__finanzasTest.movementRows();
+  assert.strictEqual(rows.filter(t => t.date === next).length, 1);
+  assert.strictEqual(rows[0].id, 'real-next');
+  assert.strictEqual(rows[0].planningProjected, false);
+});
+
+test('the unified view renders a bounded batch from a large archive', () => {
   const app = runApp();
   const rows = Array.from({ length: 2000 }, (_, i) => tx({
     id: `large-${i}`, repeat: '', status: 'pending', date: '2027-12-31',
   }));
   setDb(app, baseDb({ transactions: rows }));
-  app.__finanzasTest.setAgendaPeriod('all');
-  assert.strictEqual((app.__finanzasTest.groupTransactions().match(/class="item transaction"/g) || []).length, 100);
-  app.__finanzasTest.setHistoryMode(true);
-  assert.strictEqual((app.__finanzasTest.groupTransactions().match(/class="item transaction"/g) || []).length, 100);
+  app.__finanzasTest.setMovementPeriod('2027', '12');
+  assert.strictEqual((app.__finanzasTest.groupTransactions().match(/class="item transaction\b/g) || []).length, 100);
 });
 
 test('planning previews monthly and yearly recurrences for twelve months without persisting them', () => {
@@ -592,6 +630,7 @@ test('planning previews monthly and yearly recurrences for twelve months without
     tx({ id: 'monthly', title: 'Veterinaria', date: now, amount: 80, recurrenceAmount: 100, recurrenceRootId: 'monthly' }),
     tx({ id: 'yearly', title: 'Seguro anual', date: now, repeat: 'yearly', recurrenceRootId: 'yearly' }),
   ] }));
+  app.__finanzasTest.setPlanningMonths(12);
   const before = JSON.stringify(app.__finanzasTest.db);
   const plan = app.__finanzasTest.planningProjection();
   const monthly = plan.rows.filter(t => t.planningProjected && t.recurrenceRootId === 'monthly');
@@ -665,15 +704,19 @@ test('finishing a recurrence preserves its last pending movement and removes fut
   assert.strictEqual(app.__finanzasTest.db.transactions.length, 2);
 });
 
-test('history keeps future annual pending movements alongside completed records', () => {
+test('future annual pending movements stay available without appearing in the current month', () => {
   const app = runApp();
   const now = app.__finanzasTest.today();
+  const future = app.__finanzasTest.nextDate(now, 'yearly');
   setDb(app, baseDb({ transactions: [
-    tx({ id: 'future-yearly', date: app.__finanzasTest.nextDate(now, 'yearly'), repeat: 'yearly' }),
+    tx({ id: 'future-yearly', date: future, repeat: 'yearly' }),
     tx({ id: 'paid', date: now, status: 'done', repeat: '' }),
   ] }));
-  app.__finanzasTest.setHistoryMode(true);
-  const html = app.__finanzasTest.groupTransactions();
-  assert.match(html, /data-id="future-yearly"/);
+  let html = app.__finanzasTest.groupTransactions();
+  assert.doesNotMatch(html, /data-id="future-yearly"/);
   assert.match(html, /data-id="paid"/);
+  app.__finanzasTest.setMovementPeriod(future.slice(0, 4), future.slice(5, 7));
+  html = app.__finanzasTest.groupTransactions();
+  assert.match(html, /data-id="future-yearly"/);
+  assert.doesNotMatch(html, /data-id="paid"/);
 });

@@ -40,7 +40,8 @@ async function run(width) {
       } } } };
     }, { key, fixture });
     await page.goto(url);
-    const capture=async name=>{if(!captureDir)return;fs.mkdirSync(captureDir,{recursive:true});if(await page.locator('#driveToastDismiss').isVisible())await page.locator('#driveToastDismiss').click();await page.screenshot({path:path.join(captureDir,`${name}-${width}.png`),fullPage:true})};
+    const capture = async name => { if (!captureDir) return; fs.mkdirSync(captureDir, { recursive: true }); if (await page.locator('#driveToastDismiss').isVisible()) await page.locator('#driveToastDismiss').click(); await page.screenshot({ path: path.join(captureDir, `${name}-${width}.png`), fullPage: true }); };
+    const records = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions, key);
     const layout = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > innerWidth,
       headingFont: getComputedStyle(document.querySelector('.agenda-heading h2')).fontFamily,
@@ -49,81 +50,53 @@ async function run(width) {
     assert.equal(layout.overflow, false, `sin desplazamiento horizontal a ${width}px`);
     assert.equal(layout.headingFont, layout.listFont, `tipografía coherente a ${width}px`);
     assert.equal(await page.locator('.agenda-heading h2').textContent(), 'Movimientos');
-    assert.equal(await page.locator('.agenda-main-head h3').textContent().then(s => s.trim()), 'Pendientes 1');
-    assert.equal(await page.locator('.agenda-group').count(), 1, 'los grupos vacíos deben ocultarse');
-    assert.equal(await page.locator('[data-action="toggleCompleted"]').getAttribute('aria-expanded'), 'false');
-    assert.equal(await page.locator('#main .transaction').count(), 1);
+    assert.equal(await page.locator('#movementMonth').inputValue(), '11');
+    assert.equal(await page.locator('#movementYear').inputValue(), '2026');
+    assert.equal(await page.locator('#main .transaction').count(), 2);
+
     await page.locator('#searchToggle').click();
     const search = page.locator('#search');
-    assert.equal(await page.locator('.filters-panel').evaluate(el => el.open), true);
-    await search.pressSequentially('S');
-    assert.equal(await page.locator('.filters-panel').evaluate(el => el.open), true, 'la primera letra no debe cerrar la búsqueda');
-    assert.equal(await search.evaluate(el => document.activeElement === el), true);
-    await search.pressSequentially('ervicio ficticio');
+    assert.equal(await page.locator('.movement-more-filters').evaluate(element => element.open), true);
+    await search.pressSequentially('Servicio ficticio');
     assert.equal(await search.inputValue(), 'Servicio ficticio');
+    assert.equal(await search.evaluate(element => document.activeElement === element), true);
     assert.equal(await page.locator('#main .transaction').count(), 1);
-    await search.press('Backspace');
-    assert.equal(await search.inputValue(), 'Servicio fictici');
-    await search.evaluate(el => el.setSelectionRange(3, 3));
+    await search.evaluate(element => element.setSelectionRange(3, 3));
     await search.press('X');
-    assert.equal(await search.inputValue(), 'SerXvicio fictici');
-    assert.equal(await search.evaluate(el => el.selectionStart), 4);
+    assert.equal(await search.inputValue(), 'SerXvicio ficticio');
+    assert.equal(await search.evaluate(element => element.selectionStart), 4);
     await search.press('Backspace');
-    assert.equal(await search.inputValue(), 'Servicio fictici');
+    assert.equal(await search.inputValue(), 'Servicio ficticio');
     await search.fill('');
-    assert.equal(await page.locator('#main .transaction').count(), 1);
-    await page.locator('[data-filter="Gastos"]').click();
-    await page.locator('#searchToggle').click();
     await page.locator('#listFilter').selectOption('home');
     await page.locator('#accountFilter').selectOption('cash');
-    await page.locator('#search').fill('Servicio ficticio');
+    await page.locator('#historyType').selectOption('expense');
     assert.equal(await page.locator('#main .transaction').count(), 1);
-    await page.locator('#agendaPeriod').selectOption('7');
-    assert.equal(await page.locator('.filters-panel').evaluate(el => el.open), true);
-    assert.equal(await page.locator('#search').inputValue(), 'Servicio ficticio');
-    await page.locator('.filters-panel > summary').click();
-    assert.equal(await page.locator('.filters-panel').evaluate(el => el.open), false, 'el cierre voluntario debe funcionar');
-    await page.locator('#searchToggle').click();
-    assert.equal(await page.locator('#search').inputValue(), 'Servicio ficticio');
-    await page.locator('#search').fill('');
-    await page.locator('[data-filter="Todos"]').click();
-    await page.locator('#searchToggle').click();
+    assert.equal(await page.locator('.movement-more-filters').evaluate(element => element.open), true);
+    await page.locator('#historyType').selectOption('');
     await page.locator('#listFilter').selectOption('');
     await page.locator('#accountFilter').selectOption('');
-    await page.locator('#agendaPeriod').selectOption('7');
-    await page.reload();
-    assert.equal(await page.locator('#agendaPeriod').inputValue(), '7');
-    await page.locator('[data-group="today:"]').click();
-    await page.locator('[data-date^="today:"]').click();
+    await page.locator('.movement-more-filters > summary').click();
+    assert.equal(await page.locator('.movement-more-filters').evaluate(element => element.open), false);
+    await page.locator('#searchToggle').click();
+    assert.equal(await page.locator('#search').inputValue(), '');
+
     await page.locator('.transaction[data-id="r1"] [data-action="toggle"]').click();
-    const records = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).transactions, key);
     let all = await records();
     assert.equal(all.find(t => t.id === 'r1').amount, 80);
     const next = all.find(t => t.recurrenceParentId === 'r1');
     assert.equal(next.amount, 100);
-    assert.equal(await page.locator('.agenda-completed').textContent().then(s => s.includes('Completados')), true);
-    assert.equal(await page.locator('.agenda-group').count(), 0);
-    assert.equal(await page.locator('.agenda-empty').textContent(), 'No tienes movimientos pendientes para este período');
-    await capture('inicio-vacio');
-    assert.equal(await page.locator('[data-action="toggleCompleted"]').getAttribute('aria-expanded'), 'false');
-    await page.locator('[data-action="toggleCompleted"]').click();
-    assert.equal(await page.locator('.agenda-completed-body .transaction').count(), 2);
-    await page.locator('[data-action="toggleCompleted"]').click();
-    assert.equal(await page.locator('.agenda-completed-body').count(), 0);
+    assert.equal(all.find(t => t.id === 'r1').status, 'done');
+    assert.equal(await page.locator('.transaction[data-id="r1"]').textContent().then(text => text.includes('Realizado')), true);
+    assert.equal(await page.locator('.transaction[data-id="past"]').count(), 1);
+    await capture('movimientos-realizados');
     await page.locator('[data-action="undoMovement"]').click();
     all = await records();
     assert.equal(all.find(t => t.id === 'r1').status, 'pending');
     assert.equal(all.length, 3);
-    assert.equal(await page.locator('[data-group="today:"]').getAttribute('aria-expanded'), 'true');
-    assert.equal(await page.locator('[data-date^="today:"]').getAttribute('aria-expanded'), 'true');
     await page.locator('.transaction[data-id="r1"] [data-action="toggle"]').click();
     assert.equal((await records()).length, 3);
-    await page.locator('[data-action="showHistory"]').click();
-    assert.equal(await page.locator('.transaction[data-id="past"]').count(), 1);
-    if (await page.locator(`[data-month="history-month:${day.slice(0, 7)}"]`).getAttribute('aria-expanded') === 'false')
-      await page.locator(`[data-month="history-month:${day.slice(0, 7)}"]`).click();
-    if (await page.locator(`.date-toggle[data-date="history:${day}"]`).getAttribute('aria-expanded') === 'false')
-      await page.locator(`.date-toggle[data-date="history:${day}"]`).click();
+
     await page.locator('.transaction[data-id="r1"] [data-action="actions"]').click();
     await page.locator('[data-action="edit"][data-id="r1"]').click();
     await page.locator('#modal .quick-details > summary').click();
@@ -138,28 +111,25 @@ async function run(width) {
     assert.equal(all.find(t => t.id === next.id).amount, 120);
     await page.locator('#historyStatus').selectOption('pending');
     assert.equal(await page.locator('.transaction[data-id="past"]').count(), 0);
+    await page.locator('#historyStatus').selectOption('');
+
+    await page.evaluate(({ key, day }) => {
+      const db = JSON.parse(localStorage.getItem(key));
+      db.transactions = Array.from({ length: 24 }, (_, i) => ({ id: `many-${i}`, type: 'expense', title: `Pendiente ficticio ${i}`, amount: 10 + i, date: i < 8 ? '2020-01-01' : i < 16 ? day : '2030-01-01', account: 'cash', status: 'pending', repeat: '', created: new Date().toISOString() }));
+      localStorage.setItem(key, JSON.stringify(db));
+    }, { key, day });
     await page.reload();
-    assert.equal((await records()).length, 3);
-    await page.evaluate(({key,day})=>{const db=JSON.parse(localStorage.getItem(key));db.transactions=Array.from({length:24},(_,i)=>({id:`many-${i}`,type:'expense',title:`Pendiente ficticio ${i}`,amount:10+i,date:i<8?'2020-01-01':i<16?day:'2030-01-01',account:'cash',status:'pending',repeat:'',created:new Date().toISOString()}));localStorage.setItem(key,JSON.stringify(db))},{key,day});
-    await page.reload();
-    assert.equal(await page.locator('.agenda-main-head h3').textContent().then(s=>s.trim()), 'Pendientes 16');
-    await page.locator('#searchToggle').click();
-    await page.locator('#agendaPeriod').selectOption('30');
-    assert.equal(await page.locator('.agenda-main-head h3').textContent().then(s=>s.trim()), 'Pendientes 16');
-    await page.locator('#agendaPeriod').selectOption('all');
-    assert.equal(await page.locator('.agenda-group').count(), 3);
-    assert.equal(await page.locator('.agenda-main-head h3').textContent().then(s=>s.trim()), 'Pendientes 24');
-    const firstGroup = page.locator('.agenda-group').first();
-    await firstGroup.locator('.agenda-group-toggle').click();
-    await firstGroup.locator('.month-toggle').click();
-    await firstGroup.locator('[data-action="toggleDate"]').click();
-    assert.equal(await firstGroup.locator('.date-group-body').isVisible(),true);
+    assert.equal(await page.locator('.movement-results .transaction').count(), 8);
+    await page.locator('#movementMonth').selectOption('');
+    await page.locator('#movementYear').selectOption('');
+    assert.equal(await page.locator('.movement-results .transaction').count(), 24);
+    assert.equal(await page.locator('.movement-month').count(), 3);
     await capture('inicio-movimientos');
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(`ok - agenda, pago, reversión, historial y recarga a ${width}px`);
+    console.log(`ok - vista única, pago, reversión, filtros y recarga a ${width}px`);
   } finally { await browser.close(); }
 }
 
-(async () => { for(const width of [320,375,768,1280,1440])await run(width); })().catch(error => { console.error(error); process.exitCode = 1; });
+(async () => { for (const width of [320, 375, 768, 1280, 1440]) await run(width); })().catch(error => { console.error(error); process.exitCode = 1; });

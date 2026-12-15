@@ -258,26 +258,23 @@ async function runPlanning(browser, address, width) {
   const page = await openPage(browser, address, width, withMonthlyAndYearly);
   try {
     const before = await page.evaluate(key => localStorage.getItem(key), key);
-    await page.locator('[data-action="showPlanning"]').first().click();
-    assert.equal(await page.locator('h2').filter({ hasText: 'Planificación' }).count(), 1);
-    assert.equal(await page.locator('.planning-projected').count(), 13);
-    assert.equal(await page.locator('.planning-year-toggle[aria-expanded="false"]').count() > 0, true);
-    await page.locator('.planning-year-toggle').first().click();
-    await page.locator('.planning-year').first().locator('.month-toggle').first().click();
-    assert.equal(await page.locator('.planning-row:visible').count() > 0, true);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-
-    await page.locator('[data-action="morePlanning"]').click();
-    assert.equal(await page.locator('.planning-projected').count(), 26);
-    assert.match(await page.locator('.planning-limit').textContent(), /24 meses/);
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), before);
-
-    await page.locator('[data-action="showHistory"]').click();
+    assert.equal(await page.locator('[data-action="showPlanning"]').count(), 0);
     assert.equal(await page.locator('.transaction[data-id="market"]').count(), 1);
     assert.equal(await page.locator('.transaction[data-id="insurance"]').count(), 1);
-    assert.equal(await page.locator('.planning-projected').count(), 0);
+    const next = await page.evaluate(() => nextDate(today(), 'monthly'));
+    await page.locator('#movementYear').selectOption(next.slice(0, 4));
+    await page.locator('#movementMonth').selectOption(next.slice(5, 7));
+    assert.equal(await page.locator('.planning-projected').count(), 1);
+    assert.match(await page.locator('.planning-projected').textContent(), /Previsto/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    console.log(`ok - planificación finita y historial intacto a ${width}px`);
+    const annual = await page.evaluate(() => nextDate(today(), 'yearly'));
+    await page.locator('#movementYear').selectOption(annual.slice(0, 4));
+    await page.locator('#movementMonth').selectOption(annual.slice(5, 7));
+    assert.equal(await page.locator('.planning-projected').count(), 2);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), before);
+    assert.equal(await page.locator('#movementYear option').count() >= 3, true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    console.log(`ok - previsiones finitas integradas en Movimientos a ${width}px`);
   } finally { await page.close(); }
 }
 
@@ -290,8 +287,13 @@ async function runFinishRecurrence(browser, address) {
     await page.locator('[data-action="endRecurrence"]').click();
     await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions
       .find(t => t.id === 'market')?.repeat === '', key);
-    await page.locator('[data-action="showPlanning"]').first().click();
+    const next = await page.evaluate(() => nextDate(today(), 'monthly'));
+    await page.locator('#movementYear').selectOption(next.slice(0, 4));
+    await page.locator('#movementMonth').selectOption(next.slice(5, 7));
     assert.equal(await page.locator('.planning-projected').count(), 0);
+    const current = await page.evaluate(() => today());
+    await page.locator('#movementYear').selectOption(current.slice(0, 4));
+    await page.locator('#movementMonth').selectOption(current.slice(5, 7));
     assert.equal(await page.locator('.planning-row[data-id="market"]').count(), 1);
     console.log('ok - finalizar recurrencia conserva la última fecha y detiene previsiones');
   } finally { await page.close(); }

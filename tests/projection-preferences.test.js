@@ -24,8 +24,9 @@ const fixture = {
 fixture.transactions.forEach(t => { t.created = '2026-01-10T00:00:00Z'; t.title = `Movimiento ${t.id}`; });
 
 async function controls(page) {
-  await page.locator('.projection-details summary').click();
-  return { projection: page.locator('#proj'), until: page.locator('#until') };
+  const details = page.locator('.projection-details');
+  if (!await details.evaluate(element => element.open)) await details.locator('summary').click();
+  return { period: page.locator('#projectionPeriod'), projection: page.locator('#proj'), until: page.locator('#until') };
 }
 
 async function projected(page) {
@@ -57,11 +58,23 @@ async function main() {
       await page.goto(url);
       await page.locator('#main').waitFor();
       let c = await controls(page);
+      assert.equal(await c.period.inputValue(), 'month');
       assert.equal(await c.projection.inputValue(), 'conservative');
-      const defaultUntil = await c.until.inputValue();
-      assert.equal(defaultUntil, await page.evaluate(() => {
+      const defaultUntil = await page.evaluate(() => {
         const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA');
-      }));
+      });
+      assert.equal(await c.until.isVisible(), false);
+      assert.match(await page.locator('.summary-grid .metric').nth(1).innerText(), new RegExp(defaultUntil));
+      const nextUntil = await page.evaluate(() => {
+        const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 2, 0).toLocaleDateString('en-CA');
+      });
+      await c.period.selectOption('next');
+      assert.match(await page.locator('.summary-grid .metric').nth(1).innerText(), new RegExp(nextUntil));
+      await page.reload();
+      c = await controls(page);
+      assert.equal(await c.period.inputValue(), 'next');
+      await c.period.selectOption('custom');
+      c = await controls(page);
       await c.until.fill('2030-12-31');
       await c.until.dispatchEvent('change');
       c = await controls(page);
@@ -69,6 +82,7 @@ async function main() {
       assert.equal(await projected(page), 1130);
       await page.reload();
       c = await controls(page);
+      assert.equal(await c.period.inputValue(), 'custom');
       assert.equal(await c.projection.inputValue(), 'expected');
       assert.equal(await c.until.inputValue(), '2030-12-31');
       assert.equal(await projected(page), 1130);
@@ -84,21 +98,28 @@ async function main() {
       assert.equal(await projected(page), 1100);
       assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), dataKey), fixture);
 
-      await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ projection: 'incorrecta', until: '2030-12-31' })), prefsKey);
+      await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ projection: 'incorrecta', period: 'custom', until: '2030-12-31' })), prefsKey);
       await page.reload();
       c = await controls(page);
       assert.equal(await c.projection.inputValue(), 'conservative');
+      assert.equal(await c.period.inputValue(), 'custom');
       assert.equal(await c.until.inputValue(), '2030-12-31');
-      await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ projection: 'expected', until: '2026-02-30' })), prefsKey);
+      await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ projection: 'expected', period: 'custom', until: '2026-02-30' })), prefsKey);
       await page.reload();
       c = await controls(page);
       assert.equal(await c.projection.inputValue(), 'expected');
       assert.equal(await c.until.inputValue(), defaultUntil);
+      await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ projection: 'expected', until: '2030-12-31' })), prefsKey);
+      await page.reload();
+      c = await controls(page);
+      assert.equal(await c.period.inputValue(), 'month');
+      assert.equal(await c.until.isVisible(), false);
       await page.evaluate(key => localStorage.setItem(key, '{incompleto'), prefsKey);
       await page.reload();
       c = await controls(page);
       assert.equal(await c.projection.inputValue(), 'conservative');
-      assert.equal(await c.until.inputValue(), defaultUntil);
+      assert.equal(await c.period.inputValue(), 'month');
+      assert.equal(await c.until.isVisible(), false);
       assert.deepEqual(errors, []);
       await page.close();
       console.log(`ok - preferencias, recarga, valores inválidos y cálculos a ${width}px`);

@@ -191,9 +191,8 @@ async function main() {
     await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).transactions.some(t => t.title === 'Traslado ficticio'), key);
     assert.equal((await records(page)).filter(t => t.title === 'Traslado ficticio' && t.type === 'transfer' && t.toAccount === 'banco').length, 1);
     await page.locator('#desktopNav [data-page="Inicio"]').click();
-    await page.locator('[data-action="showHistory"]').click();
-    await page.locator('[data-month="history-month:2026-10"]').click();
-    await page.locator('[data-date="history:2026-10-19"]').click();
+    await page.locator('#movementYear').selectOption('2026');
+    await page.locator('#movementMonth').selectOption('10');
     await page.locator('.transaction[data-id="gasto-1"] [data-action="actions"]').click();
     await page.locator('[data-action="edit"][data-id="gasto-1"]').click();
     assert.equal(await page.locator('#modal[data-inline-quick=false] .quick-head').count(), 1);
